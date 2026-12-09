@@ -5,12 +5,15 @@
 //   TELEGRAM_BOT_TOKEN  (secreto)  token de BotFather
 //   WEBHOOK_SECRET      (secreto)  una clave inventada, solo letras y números
 //   CATALOGO_URL        (opcional) por defecto el catálogo de VCiamp4/retro-news
+//   GITHUB_TOKEN        (secreto, opcional) solo si el repo es privado: token de GitHub de solo lectura
 //
 // Para conectarlo con Telegram, después de publicarlo abrí una vez:
 //   https://<tu-worker>.workers.dev/setup?clave=<WEBHOOK_SECRET>
 
 const CATALOGO_URL_DEFAULT =
   "https://raw.githubusercontent.com/VCiamp4/retro-news/datos/catalogo.json";
+const CATALOGO_API_URL_DEFAULT =
+  "https://api.github.com/repos/VCiamp4/retro-news/contents/catalogo.json?ref=datos";
 const MAX_RESULTADOS = 12;
 
 const AYUDA =
@@ -64,7 +67,16 @@ async function responder(update, env) {
 }
 
 async function catalogo(env) {
-  const r = await fetch(env.CATALOGO_URL || CATALOGO_URL_DEFAULT, { cf: { cacheTtl: 600 } });
+  // Repo privado: con GITHUB_TOKEN (token de solo lectura) se lee por la API de GitHub.
+  const r = env.GITHUB_TOKEN
+    ? await fetch(env.CATALOGO_API_URL || CATALOGO_API_URL_DEFAULT, {
+        headers: {
+          Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          Accept: "application/vnd.github.raw+json",
+          "User-Agent": "retro-news-bot",
+        },
+      })
+    : await fetch(env.CATALOGO_URL || CATALOGO_URL_DEFAULT, { cf: { cacheTtl: 600 } });
   if (!r.ok) throw new Error(`No pude leer el catálogo: ${r.status}`);
   return r.json();
 }
