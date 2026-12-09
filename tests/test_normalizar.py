@@ -27,3 +27,10 @@ def test_descripcion_goraku():
 def test_descripcion_sin_manual():
     assert estado_desde_descripcion("Caja: Sí - Manual: No") == "loose"
     assert estado_desde_descripcion("Incluye caja y manual originales") == "cib"
+
+
+def test_negaciones_estado():
+    from retro_ofertas.normalizar import detectar_estado
+    assert estado_desde_descripcion("Usado, como nuevo. No está sellado. Caja: No") == "loose"
+    assert detectar_estado("Zelda como nuevo") == "loose"
+    assert estado_desde_descripcion("Juego nuevo, sellado de fábrica") == "new"

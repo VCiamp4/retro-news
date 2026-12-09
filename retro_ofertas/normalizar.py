@@ -116,7 +116,7 @@ def detectar_region(texto: str) -> str | None:
 
 
 def detectar_estado(texto: str) -> str:
-    simple = simplificar(texto)
+    simple = re.sub(r"\b(como nuevo|casi nuevo|no sellado|sin sellar|resellado)\b", " ", simplificar(texto))
     for patron, estado in PATRONES_ESTADO:
         if patron.search(simple):
             return estado
@@ -133,6 +133,7 @@ def _menciona_estado(texto: str) -> bool:
 def estado_desde_descripcion(texto: str) -> str:
     """Interpreta fichas tipo "Caja: Sí / Manual: No" o "incluye caja y manual"."""
     t = simplificar(texto)
+    t = re.sub(r"\b(no esta sellado|no sellado|sin sellar|sin sello|resellado|como nuevo|casi nuevo)\b", " ", t)
     if re.search(r"\b(sellado|sealed|nuevo sin abrir)\b", t):
         return "new"
     caja_si = re.search(r"\bcaja\s*(si|original|incluida)\b|\bcon caja\b|\bincluye caja\b", t)
