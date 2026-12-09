@@ -125,12 +125,15 @@ class Telegram:
         self.chat_id = db.kv_get("telegram_chat_id", 36500)
         if self.chat_id:
             return
+        yo = self.s.get(f"https://api.telegram.org/bot{self.token}/getMe", timeout=30)
+        if yo.ok:
+            log.info("Bot de Telegram: @%s", yo.json().get("result", {}).get("username"))
         r = self.s.get(f"https://api.telegram.org/bot{self.token}/getUpdates", timeout=30)
         r.raise_for_status()
         chats = [u[k]["chat"]["id"] for u in r.json().get("result", [])
                  for k in ("message", "edited_message", "channel_post") if k in u]
         if not chats:
-            raise RuntimeError("No encontré el chat: mandale un mensaje al bot y volvé a correr.")
+            raise RuntimeError("No encontré el chat: mandale un mensaje a ese bot (el de arriba) y volvé a correr.")
         self.chat_id = str(chats[-1])
         db.kv_set("telegram_chat_id", self.chat_id)
         log.info("Chat de Telegram detectado y guardado")
