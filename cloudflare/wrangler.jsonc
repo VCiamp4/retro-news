@@ -1,0 +1,7 @@
+{
+  // Configuración para que Cloudflare publique el bot directo desde GitHub.
+  "name": "retro-news",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true }
+}

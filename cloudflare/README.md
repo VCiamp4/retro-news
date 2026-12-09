@@ -3,7 +3,16 @@
 El bot responde en segundos: Cloudflare recibe tus mensajes de Telegram y busca en el catálogo que GitHub
 publica todos los días a las 21 hs. Plan gratis: 100.000 consultas por día, sobra.
 
-## Pasos (unos 10 minutos)
+## Opción conectando GitHub
+
+En **Workers & Pages → Create → Import a repository**, elegí `retro-news` y en la configuración poné:
+- **Project name:** `retro-news`
+- **Root directory / Path:** `cloudflare`
+- **Deploy command:** `npx wrangler deploy` (el que viene por defecto)
+
+Después seguí desde el paso 4 de abajo (secretos y `/setup`). Cada cambio en el repo se publica solo.
+
+## Pasos a mano (unos 10 minutos)
 
 1. Creá una cuenta gratis en https://dash.cloudflare.com/sign-up (alcanza con mail y contraseña).
 2. En el menú de la izquierda: **Compute (Workers)** → **Workers & Pages** → **Create** → **Create Worker**
