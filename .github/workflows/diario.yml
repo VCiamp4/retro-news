@@ -15,6 +15,9 @@ concurrency:
   group: base-de-datos
   cancel-in-progress: false
 
+permissions:
+  contents: write   # para publicar el catálogo en la rama "datos"
+
 jobs:
   buscar:
     runs-on: ubuntu-latest
@@ -39,6 +42,19 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      # Catálogo para el bot de Cloudflare (respuestas al instante): se publica en la rama "datos".
+      - name: Publicar catálogo
+        run: |
+          python -m retro_ofertas --exportar /tmp/catalogo.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan datos
+          git rm -rq --cached . || true
+          cp /tmp/catalogo.json catalogo.json
+          git add catalogo.json
+          git commit -qm "Catálogo $(date -u +%F)"
+          git push -fq origin datos
 
       - uses: actions/cache/save@v4
         if: always() && !inputs.sin_enviar

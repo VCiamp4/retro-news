@@ -1,8 +1,9 @@
 # Buscador de ofertas retro 🎮
 
-**Consultas:** mandale al bot el nombre de un juego o consola (por ejemplo `chrono trigger` o `consola ps2`) y en
-10 a 20 minutos te responde en qué tiendas está y a cuánto, más el precio de referencia de PriceCharting.
-Las consultas se responden con el catálogo que se lee todos los días a las 21 hs.
+**Consultas:** mandale al bot el nombre de un juego o consola (por ejemplo `chrono trigger` o `consola ps2`) y te
+responde en qué tiendas está y a cuánto, más el precio de referencia de PriceCharting. Con el bot de Cloudflare
+(ver [`cloudflare/README.md`](cloudflare/README.md)) responde al instante; sin él, GitHub responde cada 10 minutos.
+Las consultas usan el catálogo que se lee todos los días a las 21 hs.
 
 Recorre tiendas argentinas de juegos retro (Retro Family, Game On Retro, Goraku, Akiba), busca cada juego en
 PriceCharting, pasa el precio de ARS a USD con el dólar oficial y avisa por Telegram los que estén bastante

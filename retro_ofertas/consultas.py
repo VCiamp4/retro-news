@@ -91,13 +91,19 @@ def responder_consultas(cfg: dict) -> int:
     s = sesion()
     db = BaseDatos(gen.get("base_de_datos", "ofertas.sqlite3"))
     tg = Telegram(s)
-    tg.resolver_chat_id(db)
+    try:
+        tg.resolver_chat_id(db)
+    except RuntimeError as ex:
+        log.warning("%s", ex)
     if not tg.configurado:
         raise SystemExit("Falta TELEGRAM_BOT_TOKEN")
 
     offset = int(db.kv_get("telegram_offset", 36500) or 0)
     r = s.get(f"https://api.telegram.org/bot{tg.token}/getUpdates",
               params={"offset": offset + 1 if offset else None, "timeout": 0}, timeout=30)
+    if r.status_code == 409:
+        log.info("El bot ya responde desde Cloudflare (webhook activo): no hay nada que hacer acá.")
+        return 0
     r.raise_for_status()
     updates = r.json().get("result", [])
     if not updates:

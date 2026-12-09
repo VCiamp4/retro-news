@@ -220,6 +220,7 @@ def main(argv=None):
     ap.add_argument("--sin-enviar", action="store_true", help="Muestra las ofertas en pantalla, sin Telegram")
     ap.add_argument("--tienda", help="Correr solo la tienda cuyo nombre contenga este texto")
     ap.add_argument("--forzar", action="store_true", help="Mandar el resumen aunque no hayan pasado los días configurados")
+    ap.add_argument("--exportar", metavar="ARCHIVO", help="Guardar el catálogo en JSON (para el bot de Cloudflare) y salir")
     ap.add_argument("--consultas", action="store_true", help="Responder las consultas que le mandaron al bot y salir")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
@@ -234,7 +235,13 @@ def main(argv=None):
     for k in ("lista", "base_de_datos"):
         if gen.get(k) and not os.path.isabs(gen[k]):
             gen[k] = os.path.join(carpeta, gen[k])
-    if a.consultas:
+    if a.exportar:
+        from .exportar import exportar_catalogo
+        from .servicios import BaseDatos, cotizacion
+        c = cfg["cambio"]
+        n = exportar_catalogo(BaseDatos(gen["base_de_datos"]), cotizacion(sesion(), c.get("tipo", "oficial"), c.get("valor_fijo")), a.exportar)
+        log.info("Catálogo exportado: %d productos", n)
+    elif a.consultas:
         from .consultas import responder_consultas
         responder_consultas(cfg)
     else:

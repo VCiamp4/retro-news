@@ -55,3 +55,17 @@ def test_responder_consultas(tmp_path, monkeypatch):
     assert responder_consultas(cfg) == 1
     assert len(enviados) == 1 and enviados[0]["chat_id"] == "42" and "Goraku" in enviados[0]["text"]
     assert responder_consultas(cfg) == 0  # ya respondida: no repite
+
+
+def test_exportar(tmp_path):
+    import json
+    from retro_ofertas.exportar import exportar_catalogo
+    from retro_ofertas.normalizar import normalizar
+    from retro_ofertas.pricecharting import Referencia
+    db = BaseDatos(str(tmp_path / "d.sqlite3"))
+    db.guardar_catalogo("Goraku", [Producto("Goraku", "Chrono Trigger - SNES", "https://g/ct", 300000)])
+    n = normalizar("Chrono Trigger - SNES")
+    db.cache_set(f"{n.titulo}|{n.consola}|", Referencia("Chrono Trigger", "Super Nintendo", "u", 200, 400, 900))
+    assert exportar_catalogo(db, 1500, str(tmp_path / "c.json")) == 1
+    d = json.load(open(tmp_path / "c.json"))
+    assert d["dolar"] == 1500 and d["productos"][0]["pc"]["l"] == 200 and d["productos"][0]["p"] == 300000

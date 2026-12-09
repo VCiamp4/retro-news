@@ -146,6 +146,9 @@ class Telegram:
         if isinstance(info, dict):
             log.info("Bot de Telegram: @%s", info.get("username"))
         r = self.s.get(f"https://api.telegram.org/bot{self.token}/getUpdates", timeout=30)
+        if r.status_code == 409:
+            raise RuntimeError("El bot usa Cloudflare (webhook): cargá el secreto TELEGRAM_CHAT_ID "
+                               "con el número que te da el bot si le mandás /id.")
         r.raise_for_status()
         chats = [u[k]["chat"]["id"] for u in r.json().get("result", [])
                  for k in ("message", "edited_message", "channel_post") if k in u]
