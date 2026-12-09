@@ -1,0 +1,212 @@
+"""Punto de entrada: python -m retro_ofertas [--config config.toml] [--sin-enviar] [--tienda NOMBRE]"""
+from __future__ import annotations
+
+import argparse
+import html
+import logging
+import re
+import sys
+import tomllib
+from dataclasses import dataclass
+
+from .lista import Lista
+from .normalizar import normalizar
+from .pricecharting import PriceCharting, Referencia
+from .servicios import BaseDatos, Telegram, cotizacion
+from .tiendas import Producto, scrapear, sesion, texto_ficha_tiendanube
+
+log = logging.getLogger("retro_ofertas")
+
+ESTADO_TXT = {"loose": "suelto", "cib": "completo (CIB)", "new": "nuevo/sellado"}
+
+
+@dataclass
+class Oferta:
+    producto: Producto
+    ref: Referencia
+    estado: str
+    precio_usd: float
+    ref_usd: float
+
+    @property
+    def descuento(self) -> float:
+        return 1 - self.precio_usd / self.ref_usd
+
+
+def evaluar(p: Producto, ref: Referencia | None, estado: str, dolar: float, cfg: dict) -> Oferta | None:
+    if ref is None or not p.disponible:
+        return None
+    ref_usd = ref.precio(estado) or (ref.loose if estado != "loose" else None)
+    if not ref_usd or ref_usd < cfg["min_valor_referencia_usd"]:
+        return None
+    precio_usd = p.precio_ars / dolar
+    oferta = Oferta(p, ref, estado, precio_usd, ref_usd)
+    return oferta if oferta.descuento >= cfg["umbral_descuento"] else None
+
+
+def num(x: float, dec: int = 0) -> str:
+    """Formato argentino: 1.317.500 / 95,50"""
+    return f"{x:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def mensaje(o: Oferta, dolar: float, tipo: str) -> str:
+    e = html.escape
+    return (
+        f"🎮 <b>{e(o.producto.nombre)}</b>\n"
+        f"🏪 {e(o.producto.tienda)}: ${num(o.producto.precio_ars)} ARS ≈ US${num(o.precio_usd, 2)}\n"
+        f"📈 PriceCharting ({ESTADO_TXT[o.estado]}): US${num(o.ref_usd, 2)} · {e(o.ref.nombre)} [{e(o.ref.consola)}]\n"
+        f"💸 {o.descuento:.0%} por debajo (dólar {tipo} ${num(dolar)})\n"
+        f'<a href="{e(o.producto.url)}">Ver en la tienda</a> · <a href="{e(o.ref.url)}">Ver en PriceCharting</a>'
+    )
+
+
+def leer_ficha(db: BaseDatos, s, url: str, pausa: float) -> str:
+    """Descripción de la ficha del producto, con caché de 7 días."""
+    import time
+    texto = db.kv_get(f"ficha|{url}", 7)
+    if texto is None:
+        try:
+            r = s.get(url, timeout=30)
+            r.raise_for_status()
+            texto = texto_ficha_tiendanube(r.text)
+        except Exception as ex:  # noqa: BLE001
+            log.warning("No pude leer la ficha %s: %s", url, ex)
+            return ""
+        db.kv_set(f"ficha|{url}", texto)
+        time.sleep(pausa)
+    return texto
+
+
+def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int) -> list[str]:
+    """Arma el mensaje diario (partido en trozos de menos de 4.000 caracteres, el límite de Telegram)."""
+    if not ofertas:
+        return []
+    mejores = sorted(ofertas, key=lambda o: o.descuento, reverse=True)[:max_items]
+    encabezado = (f"🕘 <b>Novedades retro del día</b>: {len(ofertas)} oferta(s), "
+                  f"te muestro las {len(mejores)} mejores (dólar {tipo} ${num(dolar)})")
+    trozos, actual = [], encabezado
+    for o in mejores:
+        bloque = mensaje(o, dolar, tipo)
+        if len(actual) + len(bloque) + 2 > 4000:
+            trozos.append(actual)
+            actual = bloque
+        else:
+            actual += "\n\n" + bloque
+    trozos.append(actual)
+    return trozos
+
+
+def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Oferta]:
+    s = sesion()
+    gen, ofer_cfg, cambio, pc_cfg = cfg.get("general", {}), cfg["ofertas"], cfg["cambio"], cfg["pricecharting"]
+    db = BaseDatos(gen.get("base_de_datos", "ofertas.sqlite3"))
+    pc = PriceCharting(s, pausa=float(pc_cfg.get("pausa_segundos", 2.0)))
+    tg = Telegram(s)
+    if enviar and not tg.configurado:
+        sys.exit("Faltan TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID (o usá --sin-enviar).")
+    pausa = float(gen.get("pausa_entre_paginas", 1.0))
+    solo_novedades = bool(gen.get("solo_novedades", True))
+    tipo = cambio.get("tipo", "oficial")
+
+    dolar = cotizacion(s, tipo, cambio.get("valor_fijo"))
+    log.info("Dólar %s: $%.2f", tipo, dolar)
+
+    lista = Lista.cargar(gen["lista"]) if gen.get("lista") else None  # ruta ya resuelta en main()
+    if lista:
+        log.info("Analizando solo la lista: %d juegos y %d consolas", len(lista.juegos), len(lista.consolas))
+
+    ofertas: list[Oferta] = []
+    for tienda in cfg.get("tiendas", []):
+        if solo_tienda and solo_tienda.lower() not in tienda["nombre"].lower():
+            continue
+        try:
+            productos = scrapear(tienda, s, pausa)
+        except Exception as ex:  # noqa: BLE001  una tienda caída no frena al resto
+            log.error("Falló %s: %s", tienda["nombre"], ex)
+            continue
+        primera_vez = not db.tienda_conocida(tienda["nombre"])
+        novedades = 0
+
+        for p in productos:
+            if not p.disponible:
+                continue
+            # Novedad = producto que no estaba en la corrida anterior, o que bajó de precio.
+            # La primera vez que se ve una tienda se analiza todo su catálogo (resumen inicial).
+            anterior = db.precio_visto(p.url)
+            es_novedad = anterior is None or p.precio_ars < anterior * 0.99
+            if enviar:
+                db.marcar_visto(p.url, p.tienda, p.precio_ars)
+            if solo_novedades and not primera_vez and not es_novedad:
+                continue
+            novedades += es_novedad
+
+            if tienda.get("leer_ficha") and (not lista or Lista.es_consola(p.nombre, p.pista_consola)
+                                             or lista.juego_conocido(normalizar(p.nombre).titulo)):
+                p.descripcion = leer_ficha(db, s, p.url, pausa)
+            n = normalizar(p.nombre, p.pista_consola, p.descripcion)
+            if lista:
+                if not lista.plataforma_permitida(n.consola):
+                    continue
+                if Lista.es_consola(p.nombre, p.pista_consola):
+                    n = lista.busqueda_consola(n)
+                elif not lista.juego_conocido(n.titulo):
+                    n = None
+                if n is None:
+                    continue
+            clave = f"{n.titulo}|{n.consola}"
+            hay, ref = db.cache_get(clave, float(pc_cfg.get("cache_dias", 3)))
+            if not hay:
+                try:
+                    ref = pc.referencia(n, float(ofer_cfg.get("min_similitud", 0.8)))
+                except Exception as ex:  # noqa: BLE001
+                    log.warning("PriceCharting falló para %r: %s", p.nombre, ex)
+                    continue
+                db.cache_set(clave, ref)
+            if ref is None:
+                log.debug("Sin match: %r -> %s", p.nombre, clave)
+                continue
+            o = evaluar(p, ref, n.estado, dolar, ofer_cfg)
+            if o and not db.ya_avisado(p.url, p.precio_ars):
+                ofertas.append(o)
+        log.info("%s: %d productos, %s", tienda["nombre"], len(productos),
+                 "primera corrida (se analizó todo)" if primera_vez else f"{novedades} novedades")
+
+    trozos = resumen(ofertas, dolar, tipo, int(ofer_cfg.get("max_por_resumen", 15)))
+    if enviar:
+        for t in trozos:
+            tg.enviar(t)
+        if not trozos and gen.get("avisar_si_no_hay"):
+            tg.enviar("🕘 Hoy no aparecieron ofertas nuevas en las tiendas.")
+        mostradas = sorted(ofertas, key=lambda o: o.descuento, reverse=True)[:int(ofer_cfg.get("max_por_resumen", 15))]
+        for o in mostradas:
+            db.marcar_avisado(o.producto.url, o.producto.tienda, o.producto.nombre, o.producto.precio_ars, o.precio_usd)
+    else:
+        for t in trozos:
+            print(re.sub(r"</?b>", "", t), end="\n\n")
+    log.info("Ofertas encontradas: %d", len(ofertas))
+    return ofertas
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Busca juegos retro baratos vs PriceCharting y avisa por Telegram.")
+    ap.add_argument("--config", default="config.toml")
+    ap.add_argument("--sin-enviar", action="store_true", help="Muestra las ofertas en pantalla, sin Telegram")
+    ap.add_argument("--tienda", help="Correr solo la tienda cuyo nombre contenga este texto")
+    ap.add_argument("-v", "--verbose", action="store_true")
+    a = ap.parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    with open(a.config, "rb") as f:
+        cfg = tomllib.load(f)
+    # Rutas relativas (lista, base de datos) se toman desde la carpeta del config.
+    import os
+    carpeta = os.path.dirname(os.path.abspath(a.config))
+    gen = cfg.setdefault("general", {})
+    for k in ("lista", "base_de_datos"):
+        if gen.get(k) and not os.path.isabs(gen[k]):
+            gen[k] = os.path.join(carpeta, gen[k])
+    correr(cfg, enviar=not a.sin_enviar, solo_tienda=a.tienda)
+
+
+if __name__ == "__main__":
+    main()

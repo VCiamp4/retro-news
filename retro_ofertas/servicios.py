@@ -1,0 +1,132 @@
+"""Tipo de cambio, base de datos (caché y avisos enviados) y Telegram."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sqlite3
+import time
+
+import requests
+
+from .pricecharting import Referencia
+
+log = logging.getLogger(__name__)
+
+
+# --------------------------------------------------------------------------- Tipo de cambio
+
+def cotizacion(sesion: requests.Session, tipo: str = "oficial", valor_fijo: float | None = None) -> float:
+    """ARS por 1 USD (valor de venta) desde dolarapi.com. tipo: oficial, blue, tarjeta, mep o fijo."""
+    if tipo == "fijo":
+        return float(valor_fijo)
+    casa = {"mep": "bolsa"}.get(tipo, tipo)
+    try:
+        r = sesion.get(f"https://dolarapi.com/v1/dolares/{casa}", timeout=15)
+        r.raise_for_status()
+        return float(r.json()["venta"])
+    except Exception as e:  # noqa: BLE001
+        if valor_fijo:
+            log.warning("No pude leer el dólar %s (%s); uso el valor fijo %s", tipo, e, valor_fijo)
+            return float(valor_fijo)
+        raise
+
+
+# --------------------------------------------------------------------------- Base de datos
+
+class BaseDatos:
+    def __init__(self, ruta: str):
+        self.con = sqlite3.connect(ruta)
+        self.con.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS cache_pc (
+                clave TEXT PRIMARY KEY, datos TEXT, guardado REAL
+            );
+            CREATE TABLE IF NOT EXISTS vistos (
+                url TEXT PRIMARY KEY, tienda TEXT, precio_ars REAL, primera_vez REAL, ultima_vez REAL
+            );
+            CREATE TABLE IF NOT EXISTS kv (
+                clave TEXT PRIMARY KEY, valor TEXT, guardado REAL
+            );
+            CREATE TABLE IF NOT EXISTS avisos (
+                url TEXT PRIMARY KEY, tienda TEXT, nombre TEXT,
+                precio_ars REAL, precio_usd REAL, enviado REAL
+            );
+            """
+        )
+
+    # Caché de PriceCharting. Guarda también los "no encontrado" para no repetir búsquedas.
+    def cache_get(self, clave: str, max_dias: float):
+        fila = self.con.execute("SELECT datos, guardado FROM cache_pc WHERE clave=?", (clave,)).fetchone()
+        if not fila or time.time() - fila[1] > max_dias * 86400:
+            return False, None
+        datos = json.loads(fila[0])
+        return True, (Referencia(**datos) if datos else None)
+
+    def cache_set(self, clave: str, ref: Referencia | None):
+        datos = json.dumps(ref.__dict__ if ref else None)
+        self.con.execute("REPLACE INTO cache_pc VALUES (?,?,?)", (clave, datos, time.time()))
+        self.con.commit()
+
+    def kv_get(self, clave: str, max_dias: float) -> str | None:
+        fila = self.con.execute("SELECT valor, guardado FROM kv WHERE clave=?", (clave,)).fetchone()
+        if not fila or time.time() - fila[1] > max_dias * 86400:
+            return None
+        return fila[0]
+
+    def kv_set(self, clave: str, valor: str):
+        self.con.execute("REPLACE INTO kv VALUES (?,?,?)", (clave, valor, time.time()))
+        self.con.commit()
+
+    # Productos vistos en corridas anteriores (para detectar novedades).
+    def tienda_conocida(self, tienda: str) -> bool:
+        return self.con.execute("SELECT 1 FROM vistos WHERE tienda=? LIMIT 1", (tienda,)).fetchone() is not None
+
+    def precio_visto(self, url: str) -> float | None:
+        fila = self.con.execute("SELECT precio_ars FROM vistos WHERE url=?", (url,)).fetchone()
+        return fila[0] if fila else None
+
+    def marcar_visto(self, url: str, tienda: str, precio_ars: float):
+        ahora = time.time()
+        self.con.execute(
+            "INSERT INTO vistos VALUES (?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET "
+            "precio_ars=excluded.precio_ars, ultima_vez=excluded.ultima_vez",
+            (url, tienda, precio_ars, ahora, ahora))
+        self.con.commit()
+
+    # Avisos: no repetir el mismo producto salvo que baje de precio.
+    def ya_avisado(self, url: str, precio_ars: float) -> bool:
+        fila = self.con.execute("SELECT precio_ars FROM avisos WHERE url=?", (url,)).fetchone()
+        return fila is not None and precio_ars >= fila[0] * 0.99
+
+    def marcar_avisado(self, url, tienda, nombre, precio_ars, precio_usd):
+        self.con.execute("REPLACE INTO avisos VALUES (?,?,?,?,?,?)",
+                         (url, tienda, nombre, precio_ars, precio_usd, time.time()))
+        self.con.commit()
+
+
+# --------------------------------------------------------------------------- Telegram
+
+class Telegram:
+    def __init__(self, sesion: requests.Session, token: str | None = None, chat_id: str | None = None):
+        self.s = sesion
+        self.token = token or os.environ.get("TELEGRAM_BOT_TOKEN")
+        self.chat_id = chat_id or os.environ.get("TELEGRAM_CHAT_ID")
+
+    @property
+    def configurado(self) -> bool:
+        return bool(self.token and self.chat_id)
+
+    def enviar(self, texto: str) -> None:
+        if not self.configurado:
+            raise RuntimeError("Faltan TELEGRAM_BOT_TOKEN y/o TELEGRAM_CHAT_ID")
+        r = self.s.post(
+            f"https://api.telegram.org/bot{self.token}/sendMessage",
+            data={"chat_id": self.chat_id, "text": texto, "parse_mode": "HTML",
+                  "disable_web_page_preview": "true"},
+            timeout=30,
+        )
+        if r.status_code == 429:  # límite de Telegram: esperar lo que pida y reintentar una vez
+            time.sleep(int(r.json().get("parameters", {}).get("retry_after", 5)))
+            return self.enviar(texto)
+        r.raise_for_status()

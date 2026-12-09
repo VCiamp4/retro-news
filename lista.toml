@@ -1,0 +1,141 @@
+# Lista de lo que se analiza. Solo estos juegos y consolas se buscan en PriceCharting;
+# el resto de los productos de las tiendas se ignora (así la corrida es mucho más corta).
+# Agregá o sacá títulos libremente. El nombre se compara "parecido", no tiene que ser exacto.
+
+# Solo se analizan productos de estas plataformas (nombres de consola de PriceCharting, sin región).
+# Alcance pedido: Nintendo y Sony desde SNES hasta hoy, más Game Boy original.
+plataformas = [
+  "Super Nintendo", "Super Famicom", "Nintendo 64", "Gamecube", "Wii", "Wii U", "Nintendo Switch",
+  "GameBoy", "GameBoy Color", "GameBoy Advance", "Nintendo DS", "Nintendo 3DS", "Virtual Boy",
+  "Playstation", "Playstation 2", "Playstation 3", "Playstation 4", "Playstation 5", "PSP", "Playstation Vita",
+]
+
+juegos = [
+  # SNES / Super Famicom
+  "Chrono Trigger", "EarthBound", "Super Metroid", "The Legend of Zelda A Link to the Past",
+  "Super Mario World", "Super Mario Kart", "Super Mario RPG", "Donkey Kong Country", "Donkey Kong Country 2",
+  "Donkey Kong Country 3", "Final Fantasy III", "Final Fantasy VI", "Secret of Mana", "Mega Man X", "Mega Man X2",
+  "Mega Man X3", "Demon's Crest", "Street Fighter II Turbo", "Super Street Fighter II", "Super Castlevania IV",
+  "Contra III The Alien Wars", "Yoshi's Island", "Star Fox", "F-Zero", "Kirby Super Star", "Illusion of Gaia",
+  "Terranigma", "Breath of Fire", "Breath of Fire II", "Harvest Moon", "Killer Instinct", "Mortal Kombat II",
+  "Seiken Densetsu 3", "Rockman X",
+  # N64
+  "Super Mario 64", "The Legend of Zelda Ocarina of Time", "The Legend of Zelda Majora's Mask", "Mario Kart 64",
+  "Super Smash Bros", "GoldenEye 007", "Banjo-Kazooie", "Banjo-Tooie", "Paper Mario", "Conker's Bad Fur Day",
+  "Pokemon Snap", "Pokemon Stadium", "Star Fox 64", "Donkey Kong 64", "Mario Party", "Mario Party 2", "Mario Party 3",
+  # GameCube
+  "Super Smash Bros Melee", "The Legend of Zelda The Wind Waker", "The Legend of Zelda Twilight Princess",
+  "Metroid Prime", "Pikmin", "Pikmin 2", "Paper Mario The Thousand-Year Door", "Resident Evil 4", "Resident Evil",
+  "Resident Evil Zero", "Super Mario Sunshine", "Mario Kart Double Dash", "Luigi's Mansion",
+  "Fire Emblem Path of Radiance", "Pokemon Colosseum", "Pokemon XD", "Kirby Air Ride", "Animal Crossing",
+  "F-Zero GX", "Tales of Symphonia", "Eternal Darkness", "Skies of Arcadia Legends",
+  # Wii / Wii U
+  "Super Mario Galaxy", "Super Mario Galaxy 2", "Xenoblade Chronicles", "The Last Story", "Pandora's Tower",
+  "Fire Emblem Radiant Dawn", "Metroid Prime Trilogy", "Super Smash Bros Brawl", "Kirby's Return to Dream Land",
+  "Donkey Kong Country Returns", "The Legend of Zelda Skyward Sword", "Mario Kart Wii", "Muramasa The Demon Blade",
+  "Zak and Wiki", "Xenoblade Chronicles X", "Bayonetta 2", "Super Mario 3D World", "Mario Kart 8",
+  "Splatoon", "Pikmin 3", "The Wonderful 101",
+  # Switch
+  "The Legend of Zelda Breath of the Wild", "The Legend of Zelda Tears of the Kingdom", "Super Mario Odyssey",
+  "Mario Kart 8 Deluxe", "Super Smash Bros Ultimate", "Animal Crossing New Horizons", "Metroid Dread",
+  "Xenoblade Chronicles 2", "Xenoblade Chronicles 3", "Fire Emblem Three Houses", "Pokemon Legends Arceus",
+  "Bayonetta 3", "Astral Chain", "Metroid Prime Remastered",
+  # Game Boy
+  "Pokemon Red", "Pokemon Blue", "Pokemon Yellow", "Pokemon Pinball", "The Legend of Zelda Link's Awakening",
+  "Super Mario Land", "Super Mario Land 2 6 Golden Coins", "Wario Land", "Kirby's Dream Land",
+  "Kirby's Dream Land 2", "Metroid II Return of Samus", "Donkey Kong", "Tetris", "Mega Man V",
+  "Castlevania II Belmont's Revenge", "Final Fantasy Adventure", "Final Fantasy Legend",
+  # Game Boy Color / Advance
+  "Pokemon Gold", "Pokemon Silver", "Pokemon Crystal", "The Legend of Zelda Oracle of Ages",
+  "The Legend of Zelda Oracle of Seasons", "The Legend of Zelda Link's Awakening DX", "Shantae",
+  "Pokemon Ruby", "Pokemon Sapphire", "Pokemon Emerald", "Pokemon FireRed", "Pokemon LeafGreen",
+  "The Legend of Zelda Minish Cap", "Metroid Fusion", "Metroid Zero Mission", "Golden Sun",
+  "Golden Sun The Lost Age", "Castlevania Aria of Sorrow", "Fire Emblem", "Mother 3", "Advance Wars",
+  # DS / 3DS
+  "Pokemon HeartGold", "Pokemon SoulSilver", "Pokemon Platinum", "Pokemon Black 2", "Pokemon White 2",
+  "Pokemon Black", "Pokemon White", "Castlevania Order of Ecclesia", "Castlevania Dawn of Sorrow",
+  "Chrono Trigger DS", "The World Ends with You", "Radiant Historia", "Professor Layton",
+  "Fire Emblem Awakening", "Shin Megami Tensei IV", "Xenoblade Chronicles 3D", "Kid Icarus Uprising",
+  # PlayStation
+  "Final Fantasy VII", "Final Fantasy VIII", "Final Fantasy IX", "Final Fantasy Tactics", "Chrono Cross",
+  "Castlevania Symphony of the Night", "Metal Gear Solid", "Resident Evil 2", "Resident Evil 3 Nemesis",
+  "Resident Evil Director's Cut", "Silent Hill", "Suikoden", "Suikoden II", "Xenogears", "Vagrant Story",
+  "Legend of Dragoon", "Crash Bandicoot", "Crash Bandicoot 2", "Crash Bandicoot Warped", "Crash Team Racing",
+  "Spyro the Dragon", "Tony Hawk's Pro Skater 2", "Gran Turismo 2", "Tomba", "Tomba 2", "Valkyrie Profile",
+  "Mega Man Legends", "Tekken 3", "Parasite Eve", "Parasite Eve II", "Brave Fencer Musashi",
+  # PlayStation 2
+  "Shadow of the Colossus", "Ico", "Silent Hill 2", "Silent Hill 3", "Silent Hill 4", "Metal Gear Solid 2",
+  "Metal Gear Solid 3 Snake Eater", "Final Fantasy X", "Final Fantasy XII", "Kingdom Hearts", "Kingdom Hearts II",
+  "Persona 3 FES", "Persona 4", "Odin Sphere", "Okami", "Dragon Quest VIII", "Rule of Rose", "Haunting Ground",
+  "God of War", "God of War II", "Devil May Cry 3", "Gran Turismo 4", "Grand Theft Auto San Andreas",
+  "Rogue Galaxy", "Dark Cloud 2", "Shin Megami Tensei Nocturne", "Fatal Frame", "Fatal Frame II", "Fatal Frame III",
+  "Kuon", "Siren", "Jak and Daxter", "Ratchet and Clank", "Sly Cooper",
+  # PlayStation 3 / 4 / 5 / PSP / Vita
+  "Demon's Souls", "Dark Souls", "Bloodborne", "The Last of Us", "Uncharted 2", "Metal Gear Solid 4",
+  "Ni no Kuni", "Persona 5", "Persona 5 Royal", "God of War Ragnarok", "Ghost of Tsushima", "Elden Ring",
+  "Final Fantasy VII Remake", "Final Fantasy XVI", "Astro Bot", "Demon's Souls Remake", "Gran Turismo 7",
+  "Crisis Core Final Fantasy VII", "Final Fantasy Type-0", "Persona 3 Portable", "Monster Hunter Freedom Unite",
+  "God of War Chains of Olympus", "Metal Gear Solid Peace Walker", "Persona 4 Golden", "Gravity Rush",
+  "Tearaway", "Danganronpa",
+]
+
+# Consolas: "consola" es el nombre en PriceCharting y "buscar" lo que se busca allá.
+# Suposición: los nombres de PriceCharting ("... System" / "... Console") no los pude verificar en vivo;
+# si alguna no encuentra precio, corré con -v para ver qué devolvió y ajustá "buscar".
+[[consolas]]
+consola = "Super Nintendo"
+buscar = "Super Nintendo System"
+[[consolas]]
+consola = "Super Famicom"
+buscar = "Super Famicom System"
+[[consolas]]
+consola = "Nintendo 64"
+buscar = "Nintendo 64 System"
+[[consolas]]
+consola = "Gamecube"
+buscar = "Gamecube System"
+[[consolas]]
+consola = "Wii"
+buscar = "Wii System"
+[[consolas]]
+consola = "Wii U"
+buscar = "Wii U Console"
+[[consolas]]
+consola = "Nintendo Switch"
+buscar = "Nintendo Switch Console"
+[[consolas]]
+consola = "GameBoy"
+buscar = "Original Gameboy System"
+[[consolas]]
+consola = "GameBoy Color"
+buscar = "Gameboy Color System"
+[[consolas]]
+consola = "GameBoy Advance"
+buscar = "Gameboy Advance System"
+[[consolas]]
+consola = "Nintendo DS"
+buscar = "Nintendo DS Console"
+[[consolas]]
+consola = "Nintendo 3DS"
+buscar = "Nintendo 3DS Console"
+[[consolas]]
+consola = "Playstation"
+buscar = "Playstation 1 Console"
+[[consolas]]
+consola = "Playstation 2"
+buscar = "Playstation 2 Console"
+[[consolas]]
+consola = "Playstation 3"
+buscar = "Playstation 3 Console"
+[[consolas]]
+consola = "Playstation 4"
+buscar = "Playstation 4 Console"
+[[consolas]]
+consola = "Playstation 5"
+buscar = "Playstation 5 Console"
+[[consolas]]
+consola = "PSP"
+buscar = "PSP Console"
+[[consolas]]
+consola = "Playstation Vita"
+buscar = "Playstation Vita Console"

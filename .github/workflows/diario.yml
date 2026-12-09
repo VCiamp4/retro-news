@@ -1,0 +1,36 @@
+name: Ofertas retro diarias
+
+on:
+  schedule:
+    - cron: "0 0 * * *"   # 00:00 UTC = 21:00 en Argentina (GitHub puede demorarlo unos minutos)
+  workflow_dispatch:       # botón para correrlo a mano
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      # La base de datos (productos ya vistos, avisos enviados, caché de PriceCharting)
+      # se guarda entre corridas con la caché de GitHub.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ofertas.sqlite3
+          key: ofertas-db-${{ github.run_id }}
+          restore-keys: ofertas-db-
+
+      - run: python -m retro_ofertas
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ofertas.sqlite3
+          key: ofertas-db-${{ github.run_id }}

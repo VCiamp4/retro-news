@@ -1,0 +1,80 @@
+# Configuración del buscador de ofertas retro.
+# Los secretos (token de Telegram, token de PriceCharting) van en variables de entorno, no acá.
+
+[ofertas]
+# Es oferta si el precio en la tienda (en USD) está al menos este % por debajo del de PriceCharting.
+umbral_descuento = 0.30
+# Ignorar juegos cuyo valor en PriceCharting sea menor a esto (USD), para no avisar de juegos de 3 dólares.
+min_valor_referencia_usd = 10
+# Qué tan parecido tiene que ser el nombre para aceptar el match con PriceCharting (0 a 1).
+min_similitud = 0.80
+# Cuántas ofertas mandar como máximo en el resumen diario (las de mayor descuento).
+max_por_resumen = 15
+
+[cambio]
+# "oficial", "blue", "tarjeta", "mep" o "fijo". Se consulta en dolarapi.com (valor de venta).
+tipo = "oficial"
+# Se usa si tipo = "fijo" o si la consulta a dolarapi falla.
+valor_fijo = 1450
+
+[pricecharting]
+# Segundos de espera entre consultas a PriceCharting (sé amable con el sitio).
+pausa_segundos = 2.0
+# Cuántos días guardar en caché el precio de un juego antes de volver a consultarlo.
+cache_dias = 3
+
+[general]
+pausa_entre_paginas = 1.0
+base_de_datos = "ofertas.sqlite3"
+# Solo se analizan los juegos y consolas de este archivo. Borrá la línea para analizar todo.
+lista = "lista.toml"
+# Solo analizar productos nuevos (o que bajaron de precio) desde la corrida anterior.
+# La primera corrida de cada tienda analiza todo y manda un resumen inicial.
+solo_novedades = true
+# Mandar un mensaje aunque no haya ofertas ese día.
+avisar_si_no_hay = false
+
+# Una sección [[tiendas]] por tienda.
+# plataforma: "tiendanube", "shopify" o "woocommerce".
+
+[[tiendas]]
+nombre = "Retro Family"
+plataforma = "tiendanube"
+url = "https://retrofamily.com.ar"
+categorias = ["/videojuegos/", "/consolas/"]
+max_paginas = 80
+excluir = ["joystick", "control", "amiibo", "remera", "taza", "poster", "repuesto"]
+
+[[tiendas]]
+nombre = "Game On Retro"
+plataforma = "tiendanube"
+url = "https://www.gameonretro.com.ar"
+categorias = ["/productos/"]
+max_paginas = 100
+# Precio de lista vs 15% off por transferencia: comparamos con el de transferencia.
+descuento_transferencia = 0.15
+excluir = ["joystick", "control", "cable", "fuente", "memory card", "funda", "amiibo", "repuesto"]
+
+[[tiendas]]
+nombre = "Goraku"
+plataforma = "tiendanube"
+url = "https://gorakugamestore.mitiendanube.com"
+categorias = ["/juegos/", "/consolas/"]
+max_paginas = 40
+# Los títulos no traen región ni estado; los lee de la descripción de cada ficha (con caché de 7 días).
+leer_ficha = true
+
+[[tiendas]]
+nombre = "Akiba"
+plataforma = "tiendanube"
+url = "https://akibastore.mitiendanube.com"
+# Subcategorías por consola: algunos títulos no dicen la consola y sale de acá.
+categorias = [
+  "/videojuegos/playstation/", "/videojuegos/playstation-2/", "/videojuegos/playstation-3/",
+  "/videojuegos/playstation-4/", "/videojuegos/playstation-5/", "/videojuegos/playstation-portable-psp/",
+  "/videojuegos/nintendo-64/", "/videojuegos/nintendo-gamecube/", "/videojuegos/nintendo-wii/",
+  "/videojuegos/nintendo-switch/", "/videojuegos/consolas/",
+]
+max_paginas = 20
+descuento_transferencia = 0.10
+excluir = ["joystick", "control", "figura", "figure", "ost", "soundtrack", "banda sonora", "vinilo", "cd musica", "artbook", "peluche"]
