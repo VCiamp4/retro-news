@@ -49,14 +49,16 @@ def num(x: float, dec: int = 0) -> str:
     return f"{x:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def mensaje(o: Oferta, dolar: float, tipo: str) -> str:
+def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85) -> str:
     e = html.escape
     return (
         f"🎮 <b>{e(o.producto.nombre)}</b>\n"
         f"🏪 {e(o.producto.tienda)}: ${num(o.producto.precio_ars)} ARS ≈ US${num(o.precio_usd, 2)}\n"
         f"📈 PriceCharting ({ESTADO_TXT[o.estado]}): US${num(o.ref_usd, 2)} · {e(o.ref.nombre)} [{e(o.ref.consola)}]\n"
         f"💸 {o.descuento:.0%} por debajo (dólar {tipo} ${num(dolar)})\n"
-        f'<a href="{e(o.producto.url)}">Ver en la tienda</a> · <a href="{e(o.ref.url)}">Ver en PriceCharting</a>'
+        + ("⚠️ Precio muy bajo: revisá que no sea repro, solo manual o un error\n"
+           if o.descuento >= float(sospechoso) else "")
+        + f'<a href="{e(o.producto.url)}">Ver en la tienda</a> · <a href="{e(o.ref.url)}">Ver en PriceCharting</a>'
     )
 
 
@@ -102,8 +104,10 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
     db = BaseDatos(gen.get("base_de_datos", "ofertas.sqlite3"))
     pc = PriceCharting(s, pausa=float(pc_cfg.get("pausa_segundos", 2.0)))
     tg = Telegram(s)
-    if enviar and not tg.configurado:
-        sys.exit("Faltan TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID (o usá --sin-enviar).")
+    if enviar:
+        tg.resolver_chat_id(db)
+        if not tg.configurado:
+            sys.exit("Falta TELEGRAM_BOT_TOKEN (o usá --sin-enviar).")
     pausa = float(gen.get("pausa_entre_paginas", 1.0))
     solo_novedades = bool(gen.get("solo_novedades", True))
     tipo = cambio.get("tipo", "oficial")
@@ -119,6 +123,7 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
     for tienda in cfg.get("tiendas", []):
         if solo_tienda and solo_tienda.lower() not in tienda["nombre"].lower():
             continue
+        tienda = {**tienda, "excluir": list(tienda.get("excluir", [])) + list(gen.get("excluir_siempre", []))}
         try:
             productos = scrapear(tienda, s, pausa)
         except Exception as ex:  # noqa: BLE001  una tienda caída no frena al resto
@@ -144,20 +149,22 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
                                              or lista.juego_conocido(normalizar(p.nombre).titulo)):
                 p.descripcion = leer_ficha(db, s, p.url, pausa)
             n = normalizar(p.nombre, p.pista_consola, p.descripcion)
+            es_consola = False
             if lista:
                 if not lista.plataforma_permitida(n.consola):
                     continue
                 if Lista.es_consola(p.nombre, p.pista_consola):
+                    es_consola = True
                     n = lista.busqueda_consola(n)
                 elif not lista.juego_conocido(n.titulo):
                     n = None
                 if n is None:
                     continue
-            clave = f"{n.titulo}|{n.consola}"
+            clave = f"{n.titulo}|{n.consola}|{'exacto' if es_consola else ''}"
             hay, ref = db.cache_get(clave, float(pc_cfg.get("cache_dias", 3)))
             if not hay:
                 try:
-                    ref = pc.referencia(n, float(ofer_cfg.get("min_similitud", 0.8)))
+                    ref = pc.referencia(n, float(ofer_cfg.get("min_similitud", 0.8)), exacto=es_consola)
                 except Exception as ex:  # noqa: BLE001
                     log.warning("PriceCharting falló para %r: %s", p.nombre, ex)
                     continue
@@ -171,7 +178,8 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
         log.info("%s: %d productos, %s", tienda["nombre"], len(productos),
                  "primera corrida (se analizó todo)" if primera_vez else f"{novedades} novedades")
 
-    trozos = resumen(ofertas, dolar, tipo, int(ofer_cfg.get("max_por_resumen", 15)))
+    max_items = len(ofertas) if not enviar else int(ofer_cfg.get("max_por_resumen", 15))
+    trozos = resumen(ofertas, dolar, tipo, max_items)
     if enviar:
         for t in trozos:
             tg.enviar(t)

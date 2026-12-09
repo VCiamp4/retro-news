@@ -201,3 +201,24 @@ def test_novedades_diarias(tmp_path, monkeypatch):
     correr(cfg, enviar=True)
     assert len(enviados) == 2 and "Super Mario Kart - SNES" in enviados[1] and "Demon" not in enviados[1]
     assert all("mario kart" in q.lower() for q in consultas)  # (sale de la caché del día 1)
+
+
+def test_consola_solo_modelo_base():
+    from retro_ofertas.normalizar import Normalizado
+    from retro_ofertas.pricecharting import Referencia, elegir
+    n = Normalizado("playstation 2 console", "Playstation 2", "usa", "loose")
+    especial = Referencia("PlayStation 2 Console [Astral Blue]", "Playstation 2", "u", 1492, None, None)
+    base = Referencia("PlayStation 2 Console", "Playstation 2", "u", 90, None, None)
+    assert elegir(n, [especial], 0.8, exacto=True) is None
+    assert elegir(n, [especial, base], 0.8, exacto=True) is base
+
+
+def test_chat_id_automatico(tmp_path, monkeypatch):
+    import requests
+    from retro_ofertas.servicios import BaseDatos, Telegram
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.setattr(requests.Session, "get", lambda self, url, **k: Resp(js={"result": [{"message": {"chat": {"id": 777}, "text": "hola"}}]}))
+    db = BaseDatos(str(tmp_path / "d.sqlite3"))
+    tg = Telegram(requests.Session(), "T", None)
+    tg.resolver_chat_id(db)
+    assert tg.chat_id == "777" and db.kv_get("telegram_chat_id", 1) == "777"

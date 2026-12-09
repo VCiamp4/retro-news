@@ -44,7 +44,9 @@ La primera corrida de cada tienda analiza todo el catálogo y manda un resumen i
 
 **Opción A: GitHub Actions (recomendada, no necesita la compu prendida).**
 1. Subí esta carpeta a un repositorio **privado** de GitHub.
-2. En el repo: Settings → Secrets and variables → Actions → agregá `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
+2. En el repo: Settings → Secrets and variables → Actions → agregá `TELEGRAM_BOT_TOKEN`. Mandale un mensaje
+   cualquiera al bot: en la primera corrida el programa detecta tu chat solo y lo recuerda
+   (`TELEGRAM_CHAT_ID` es opcional).
 3. Listo: `.github/workflows/diario.yml` corre todos los días a las 21 hs de Argentina. En la pestaña Actions
    hay un botón "Run workflow" para probarlo a mano.
 

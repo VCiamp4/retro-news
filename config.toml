@@ -33,6 +33,12 @@ lista = "lista.toml"
 solo_novedades = true
 # Mandar un mensaje aunque no haya ofertas ese día.
 avisar_si_no_hay = false
+# Palabras que descartan un producto en todas las tiendas (accesorios, repros, partes sueltas).
+excluir_siempre = [
+  "repro", "reproduccion", "replica", "bootleg", "para", "terminal", "pila", "carcasa", "cargador",
+  "transformador", "solo manual", "solo caja", "caratula", "inserto", "funda", "protector", "lente",
+  "flex", "boton", "botones", "pantalla", "repuesto", "cable", "joystick", "control", "memory card",
+]
 
 # Una sección [[tiendas]] por tienda.
 # plataforma: "tiendanube", "shopify" o "woocommerce".

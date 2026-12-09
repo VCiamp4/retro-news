@@ -117,6 +117,24 @@ class Telegram:
     def configurado(self) -> bool:
         return bool(self.token and self.chat_id)
 
+    def resolver_chat_id(self, db: "BaseDatos") -> None:
+        """Si no se configuró TELEGRAM_CHAT_ID, lo saca del último mensaje que recibió el bot
+        (alcanza con mandarle "hola") y lo guarda en la base para las próximas corridas."""
+        if self.chat_id or not self.token:
+            return
+        self.chat_id = db.kv_get("telegram_chat_id", 36500)
+        if self.chat_id:
+            return
+        r = self.s.get(f"https://api.telegram.org/bot{self.token}/getUpdates", timeout=30)
+        r.raise_for_status()
+        chats = [u[k]["chat"]["id"] for u in r.json().get("result", [])
+                 for k in ("message", "edited_message", "channel_post") if k in u]
+        if not chats:
+            raise RuntimeError("No encontré el chat: mandale un mensaje al bot y volvé a correr.")
+        self.chat_id = str(chats[-1])
+        db.kv_set("telegram_chat_id", self.chat_id)
+        log.info("Chat de Telegram detectado y guardado")
+
     def enviar(self, texto: str) -> None:
         if not self.configurado:
             raise RuntimeError("Faltan TELEGRAM_BOT_TOKEN y/o TELEGRAM_CHAT_ID")

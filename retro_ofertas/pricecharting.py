@@ -98,15 +98,21 @@ def similitud(a: str, b: str) -> float:
     return ratio
 
 
-def elegir(n: Normalizado, candidatos: list[Referencia], min_similitud: float) -> Referencia | None:
+def elegir(n: Normalizado, candidatos: list[Referencia], min_similitud: float, exacto: bool = False) -> Referencia | None:
     if n.consola:
         candidatos = [c for c in candidatos if simplificar(c.consola) == simplificar(n.consola)]
     else:
         # Sin consola conocida el riesgo de confundir versiones es alto: exigimos más parecido.
         min_similitud = max(min_similitud, 0.92)
+    if exacto:
+        # Consolas: solo el modelo base exacto (evita ediciones especiales como "[Astral Blue]").
+        objetivo = simplificar(n.titulo)
+        return next((c for c in candidatos if simplificar(c.nombre) == objetivo), None)
     mejor, puntaje = None, 0.0
     for c in candidatos:
         s = similitud(n.titulo, c.nombre)
+        if "[" in c.nombre:
+            s -= 0.05  # preferir la versión común antes que variantes ("[Greatest Hits]", ediciones de color)
         if s > puntaje:
             mejor, puntaje = c, s
     if mejor and puntaje >= min_similitud:
@@ -143,12 +149,12 @@ class PriceCharting:
         r.raise_for_status()
         return parsear_resultados(r.text)
 
-    def referencia(self, n: Normalizado, min_similitud: float = 0.8) -> Referencia | None:
+    def referencia(self, n: Normalizado, min_similitud: float = 0.8, exacto: bool = False) -> Referencia | None:
         if not n.titulo:
             return None
         consulta = f"{n.titulo} {n.consola}" if n.consola else n.titulo
-        ref = elegir(n, self.buscar(consulta), min_similitud)
+        ref = elegir(n, self.buscar(consulta), min_similitud, exacto)
         if ref is None and n.consola:
             # Segundo intento sin la consola en la consulta (a veces la búsqueda es más estricta).
-            ref = elegir(n, self.buscar(n.titulo), min_similitud)
+            ref = elegir(n, self.buscar(n.titulo), min_similitud, exacto)
         return ref
