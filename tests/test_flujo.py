@@ -36,6 +36,7 @@ def test_pricecharting_parsers():
 class Resp:
     def __init__(self, text="", js=None, status=200):
         self.text, self._js, self.status_code = text, js, status
+        self.ok = status < 400
 
     def json(self):
         return self._js
