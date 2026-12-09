@@ -126,8 +126,9 @@ class Telegram:
         if self.chat_id:
             return
         yo = self.s.get(f"https://api.telegram.org/bot{self.token}/getMe", timeout=30)
-        if yo.ok:
-            log.info("Bot de Telegram: @%s", yo.json().get("result", {}).get("username"))
+        info = yo.json().get("result") if yo.ok else None
+        if isinstance(info, dict):
+            log.info("Bot de Telegram: @%s", info.get("username"))
         r = self.s.get(f"https://api.telegram.org/bot{self.token}/getUpdates", timeout=30)
         r.raise_for_status()
         chats = [u[k]["chat"]["id"] for u in r.json().get("result", [])
