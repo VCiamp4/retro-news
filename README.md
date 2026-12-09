@@ -1,5 +1,9 @@
 # Buscador de ofertas retro 🎮
 
+**Consultas:** mandale al bot el nombre de un juego o consola (por ejemplo `chrono trigger` o `consola ps2`) y en
+10 a 20 minutos te responde en qué tiendas está y a cuánto, más el precio de referencia de PriceCharting.
+Las consultas se responden con el catálogo que se lee todos los días a las 21 hs.
+
 Recorre tiendas argentinas de juegos retro (Retro Family, Game On Retro, Goraku, Akiba), busca cada juego en
 PriceCharting, pasa el precio de ARS a USD con el dólar oficial y avisa por Telegram los que estén bastante
 por debajo del valor de referencia. No repite avisos: un mismo producto solo vuelve a avisar si baja de precio.
@@ -42,7 +46,7 @@ Cada corrida mira qué productos son **nuevos** (o bajaron de precio) desde la a
 PriceCharting y manda **un solo mensaje** con las mejores ofertas (hasta 15, ordenadas por descuento).
 La primera corrida de cada tienda analiza todo el catálogo y manda un resumen inicial.
 
-**Opción A: GitHub Actions (recomendada, no necesita la compu prendida).**
+**Opción A: GitHub Actions (la que se usa, no necesita la compu prendida).** El repo es público para tener minutos ilimitados; el token del bot queda guardado como secreto y no se ve.
 1. Subí esta carpeta a un repositorio **privado** de GitHub.
 2. En el repo: Settings → Secrets and variables → Actions → agregá `TELEGRAM_BOT_TOKEN`. Mandale un mensaje
    cualquiera al bot: en la primera corrida el programa detecta tu chat solo y lo recuerda
@@ -64,6 +68,8 @@ La primera corrida de cada tienda analiza todo el catálogo y manda un resumen i
 | `ofertas.umbral_descuento` | Cuánto más barato que PriceCharting tiene que estar | `0.30` (30%) |
 | `ofertas.min_valor_referencia_usd` | Ignora juegos que valen menos que esto | `10` |
 | `ofertas.max_por_resumen` | Máximo de ofertas en el mensaje diario | `15` |
+| `general.cada_dias` | Cada cuántos días se manda el resumen | `4` |
+| `general.actualizar_catalogo_diario` | Releer las tiendas todos los días (para las consultas) | `true` |
 | `general.solo_novedades` | Analizar solo lo nuevo o lo que bajó de precio | `true` |
 | `ofertas.min_similitud` | Qué tan parecido tiene que ser el nombre para aceptar el match | `0.80` |
 | `cambio.tipo` | `oficial`, `blue`, `tarjeta`, `mep` o `fijo` (de dolarapi.com, valor venta) | `oficial` |

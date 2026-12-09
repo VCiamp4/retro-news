@@ -45,6 +45,10 @@ class BaseDatos:
             CREATE TABLE IF NOT EXISTS vistos (
                 url TEXT PRIMARY KEY, tienda TEXT, precio_ars REAL, primera_vez REAL, ultima_vez REAL
             );
+            CREATE TABLE IF NOT EXISTS catalogo (
+                url TEXT PRIMARY KEY, tienda TEXT, nombre TEXT, precio_ars REAL,
+                disponible INTEGER, actualizado REAL
+            );
             CREATE TABLE IF NOT EXISTS kv (
                 clave TEXT PRIMARY KEY, valor TEXT, guardado REAL
             );
@@ -77,6 +81,18 @@ class BaseDatos:
     def kv_set(self, clave: str, valor: str):
         self.con.execute("REPLACE INTO kv VALUES (?,?,?)", (clave, valor, time.time()))
         self.con.commit()
+
+    # Catálogo completo de la última lectura de cada tienda (para responder consultas).
+    def guardar_catalogo(self, tienda: str, productos) -> None:
+        ahora = time.time()
+        self.con.execute("DELETE FROM catalogo WHERE tienda=?", (tienda,))
+        self.con.executemany("INSERT OR REPLACE INTO catalogo VALUES (?,?,?,?,?,?)",
+                             [(p.url, p.tienda, p.nombre, p.precio_ars, int(p.disponible), ahora) for p in productos])
+        self.con.commit()
+
+    def catalogo(self) -> list[tuple]:
+        return self.con.execute(
+            "SELECT tienda, nombre, precio_ars, url, actualizado FROM catalogo WHERE disponible=1").fetchall()
 
     # Productos vistos en corridas anteriores (para detectar novedades).
     def tienda_conocida(self, tienda: str) -> bool:

@@ -6,6 +6,7 @@ import html
 import logging
 import re
 import sys
+import time
 import tomllib
 from dataclasses import dataclass
 
@@ -98,7 +99,7 @@ def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int) -> l
     return trozos
 
 
-def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Oferta]:
+def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool = False) -> list[Oferta]:
     s = sesion()
     gen, ofer_cfg, cambio, pc_cfg = cfg.get("general", {}), cfg["ofertas"], cfg["cambio"], cfg["pricecharting"]
     db = BaseDatos(gen.get("base_de_datos", "ofertas.sqlite3"))
@@ -111,6 +112,17 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
     pausa = float(gen.get("pausa_entre_paginas", 1.0))
     solo_novedades = bool(gen.get("solo_novedades", True))
     tipo = cambio.get("tipo", "oficial")
+
+    # El resumen sale cada `cada_dias` días (la tarea corre todos los días y los demás días no manda nada).
+    cada_dias = float(gen.get("cada_dias", 1))
+    ultimo = db.kv_get("ultimo_resumen", 36500)
+    resumir = forzar or not enviar or ultimo is None or time.time() - float(ultimo) >= (cada_dias - 0.1) * 86400
+    if not resumir:
+        faltan = cada_dias - (time.time() - float(ultimo)) / 86400
+        if not gen.get("actualizar_catalogo_diario"):
+            log.info("Hoy no toca resumen (faltan %.1f días). Nada que hacer.", faltan)
+            return []
+        log.info("Hoy no toca resumen (faltan %.1f días): solo actualizo el catálogo.", faltan)
 
     dolar = cotizacion(s, tipo, cambio.get("valor_fijo"))
     log.info("Dólar %s: $%.2f", tipo, dolar)
@@ -128,6 +140,10 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
             productos = scrapear(tienda, s, pausa)
         except Exception as ex:  # noqa: BLE001  una tienda caída no frena al resto
             log.error("Falló %s: %s", tienda["nombre"], ex)
+            continue
+        db.guardar_catalogo(tienda["nombre"], productos)
+        if not resumir:
+            log.info("%s: catálogo actualizado (%d productos)", tienda["nombre"], len(productos))
             continue
         primera_vez = not db.tienda_conocida(tienda["nombre"])
         novedades = 0
@@ -178,9 +194,12 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None) -> list[Ofer
         log.info("%s: %d productos, %s", tienda["nombre"], len(productos),
                  "primera corrida (se analizó todo)" if primera_vez else f"{novedades} novedades")
 
+    if not resumir:
+        return []
     max_items = len(ofertas) if not enviar else int(ofer_cfg.get("max_por_resumen", 15))
     trozos = resumen(ofertas, dolar, tipo, max_items)
     if enviar:
+        db.kv_set("ultimo_resumen", str(time.time()))
         for t in trozos:
             tg.enviar(t)
         if not trozos and gen.get("avisar_si_no_hay"):
@@ -200,6 +219,8 @@ def main(argv=None):
     ap.add_argument("--config", default="config.toml")
     ap.add_argument("--sin-enviar", action="store_true", help="Muestra las ofertas en pantalla, sin Telegram")
     ap.add_argument("--tienda", help="Correr solo la tienda cuyo nombre contenga este texto")
+    ap.add_argument("--forzar", action="store_true", help="Mandar el resumen aunque no hayan pasado los días configurados")
+    ap.add_argument("--consultas", action="store_true", help="Responder las consultas que le mandaron al bot y salir")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
@@ -213,7 +234,11 @@ def main(argv=None):
     for k in ("lista", "base_de_datos"):
         if gen.get(k) and not os.path.isabs(gen[k]):
             gen[k] = os.path.join(carpeta, gen[k])
-    correr(cfg, enviar=not a.sin_enviar, solo_tienda=a.tienda)
+    if a.consultas:
+        from .consultas import responder_consultas
+        responder_consultas(cfg)
+    else:
+        correr(cfg, enviar=not a.sin_enviar, solo_tienda=a.tienda, forzar=a.forzar)
 
 
 if __name__ == "__main__":

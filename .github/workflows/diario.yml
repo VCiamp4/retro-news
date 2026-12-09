@@ -1,14 +1,19 @@
-name: Ofertas retro diarias
+name: Ofertas retro (resumen cada 4 días)
 
 on:
   schedule:
-    - cron: "0 0 * * *"   # 00:00 UTC = 21:00 en Argentina (GitHub puede demorarlo unos minutos)
-  workflow_dispatch:       # botón para correrlo a mano
+    - cron: "0 0 * * *"   # todos los días 00:00 UTC = 21:00 en Argentina. Lee las tiendas; el resumen sale cada 4 días.
+  workflow_dispatch:       # botón para correrlo a mano (manda el resumen en el momento)
     inputs:
       sin_enviar:
         description: "Solo mostrar las ofertas en el log, sin mandar Telegram ni guardar nada"
         type: boolean
         default: false
+
+# Las dos tareas comparten la misma base de datos: que nunca corran al mismo tiempo.
+concurrency:
+  group: base-de-datos
+  cancel-in-progress: false
 
 jobs:
   buscar:
@@ -21,15 +26,16 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
 
-      # La base de datos (productos ya vistos, avisos enviados, caché de PriceCharting)
-      # se guarda entre corridas con la caché de GitHub.
       - uses: actions/cache/restore@v4
         with:
           path: ofertas.sqlite3
           key: ofertas-db-${{ github.run_id }}
           restore-keys: ofertas-db-
 
-      - run: python -m retro_ofertas ${{ inputs.sin_enviar && '--sin-enviar' || '' }}
+      - run: >-
+          python -m retro_ofertas
+          ${{ inputs.sin_enviar && '--sin-enviar' || '' }}
+          ${{ github.event_name == 'workflow_dispatch' && !inputs.sin_enviar && '--forzar' || '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

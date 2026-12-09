@@ -192,16 +192,24 @@ def test_novedades_diarias(tmp_path, monkeypatch):
 
     # Día 2: nada nuevo -> no manda nada y ni siquiera consulta PriceCharting.
     consultas.clear()
-    correr(cfg, enviar=True)
+    correr(cfg, enviar=True, forzar=True)
     assert len(enviados) == 1 and consultas == []
 
     # Día 3: entra un Super Mario Kart barato -> solo se analiza ese y se avisa.
     listado["html"] = listado["html"].replace("</body>", """
     <div class="js-item-product" data-variants='[{"price_number":10000,"available":true}]'>
       <a class="item-link" href="/productos/smk-2/"></a><div class="js-item-name">Super Mario Kart - SNES</div></div></body>""")
-    correr(cfg, enviar=True)
+    correr(cfg, enviar=True, forzar=True)
     assert len(enviados) == 2 and "Super Mario Kart - SNES" in enviados[1] and "Demon" not in enviados[1]
     assert all("mario kart" in q.lower() for q in consultas)  # (sale de la caché del día 1)
+    # Sin forzar y con cada_dias = 4: no manda nada, solo actualiza el catálogo.
+    cfg["general"].update({"cada_dias": 4, "actualizar_catalogo_diario": True})
+    listado["html"] = listado["html"].replace("</body>", """
+    <div class="js-item-product" data-variants='[{"price_number":5000,"available":true}]'>
+      <a class="item-link" href="/productos/dc-2/"></a><div class="js-item-name">Demon's Crest - SNES</div></div></body>""")
+    assert correr(cfg, enviar=True) == [] and len(enviados) == 2
+    from retro_ofertas.servicios import BaseDatos
+    assert any("dc-2" in f[3] for f in BaseDatos(cfg["general"]["base_de_datos"]).catalogo())
 
 
 def test_consola_solo_modelo_base():
@@ -223,3 +231,4 @@ def test_chat_id_automatico(tmp_path, monkeypatch):
     tg = Telegram(requests.Session(), "T", None)
     tg.resolver_chat_id(db)
     assert tg.chat_id == "777" and db.kv_get("telegram_chat_id", 1) == "777"
+

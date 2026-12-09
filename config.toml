@@ -31,6 +31,10 @@ lista = "lista.toml"
 # Solo analizar productos nuevos (o que bajaron de precio) desde la corrida anterior.
 # La primera corrida de cada tienda analiza todo y manda un resumen inicial.
 solo_novedades = true
+# Cada cuántos días se manda el resumen de ofertas (la tarea corre todos los días a las 21 hs).
+cada_dias = 4
+# Los días sin resumen igual se relee el catálogo de las tiendas, para que las consultas al bot tengan precios del día.
+actualizar_catalogo_diario = true
 # Mandar un mensaje aunque no haya ofertas ese día.
 avisar_si_no_hay = false
 # Palabras que descartan un producto en todas las tiendas (accesorios, repros, partes sueltas).
