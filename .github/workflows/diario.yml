@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 0 * * *"   # 00:00 UTC = 21:00 en Argentina (GitHub puede demorarlo unos minutos)
   workflow_dispatch:       # botón para correrlo a mano
+    inputs:
+      sin_enviar:
+        description: "Solo mostrar las ofertas en el log, sin mandar Telegram ni guardar nada"
+        type: boolean
+        default: false
 
 jobs:
   buscar:
@@ -24,13 +29,13 @@ jobs:
           key: ofertas-db-${{ github.run_id }}
           restore-keys: ofertas-db-
 
-      - run: python -m retro_ofertas
+      - run: python -m retro_ofertas ${{ inputs.sin_enviar && '--sin-enviar' || '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && !inputs.sin_enviar
         with:
           path: ofertas.sqlite3
           key: ofertas-db-${{ github.run_id }}
