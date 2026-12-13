@@ -14,12 +14,29 @@ const CATALOGO_URL_DEFAULT =
   "https://raw.githubusercontent.com/VCiamp4/retro-news/datos/catalogo.json";
 const CATALOGO_API_URL_DEFAULT =
   "https://api.github.com/repos/VCiamp4/retro-news/contents/catalogo.json?ref=datos";
-const MAX_RESULTADOS = 12;
+const MAX_RESULTADOS = 10;
 
 const AYUDA =
-  "🎮 Mandame el nombre de un juego o consola y te digo en qué tiendas está y a cuánto.\n" +
-  "Ejemplos: <i>chrono trigger</i>, <i>zelda ocarina</i>, <i>pokemon red</i>, <i>consola ps2</i>\n" +
+  "🎮 <b>Retro news</b>: buscá en Goraku, Game On, Retro Family y Akiba.\n\n" +
+  "<b>Para buscar un juego</b>\n" +
+  "/juego y el nombre. Podés sumar la consola para achicar:\n" +
+  "• <code>/juego chrono trigger</code>\n" +
+  "• <code>/juego zelda n64</code>\n\n" +
+  "<b>Para buscar una consola</b>\n" +
+  "/consola y el nombre:\n" +
+  "• <code>/consola ps2</code>\n" +
+  "• <code>/consola game boy color</code>\n\n" +
+  "Te muestro precio en cada tienda (del más barato al más caro), el estado si la tienda lo aclara, " +
+  "cuánto vale en PriceCharting y un link para buscarlo en Mercado Libre.\n\n" +
   "/id te dice tu número de chat.";
+
+// Comandos que Telegram muestra en el menú del bot (botón "/" al lado del teclado).
+const COMANDOS = [
+  { command: "juego", description: "Buscar un juego: /juego chrono trigger" },
+  { command: "consola", description: "Buscar una consola: /consola ps2" },
+  { command: "ayuda", description: "Cómo buscar" },
+  { command: "id", description: "Tu número de chat" },
+];
 
 export default {
   async fetch(request, env, ctx) {
@@ -32,7 +49,9 @@ export default {
         secret_token: env.WEBHOOK_SECRET,
         allowed_updates: ["message"],
       });
-      return new Response(JSON.stringify(await r.json(), null, 2), { headers: { "content-type": "application/json" } });
+      const c = await tg(env, "setMyCommands", { commands: COMANDOS });
+      const cuerpo = { webhook: await r.json(), comandos: await c.json() };
+      return new Response(JSON.stringify(cuerpo, null, 2), { headers: { "content-type": "application/json" } });
     }
 
     if (url.pathname === "/telegram" && request.method === "POST") {
@@ -48,22 +67,43 @@ export default {
   },
 };
 
+// "/juego@RetroNews_bot zelda" -> { comando: "juego", resto: "zelda" }
+function leerComando(texto) {
+  const m = texto.match(/^\/([a-zA-Z_]+)(?:@\w+)?\s*([\s\S]*)$/);
+  return m ? { comando: m[1].toLowerCase(), resto: m[2].trim() } : { comando: null, resto: texto };
+}
+
 async function responder(update, env) {
   const msg = update.message;
   const texto = (msg?.text || "").trim();
   if (!texto) return;
   const chat = msg.chat.id;
+  const { comando, resto } = leerComando(texto);
 
-  const bajo = texto.toLowerCase();
-  if (bajo.startsWith("/start") || bajo.startsWith("/ayuda") || bajo === "hola" || bajo === "ayuda") {
-    return enviar(env, chat, AYUDA);
+  if (comando === "id") return enviar(env, chat, `Tu número de chat es <code>${chat}</code>`);
+
+  // "/buscar" queda por compatibilidad: busca juegos y consolas juntos.
+  const tipos = { juego: "juego", juegos: "juego", consola: "consola", consolas: "consola", buscar: "todo" };
+  const tipo = tipos[comando];
+  if (!tipo) {
+    // Texto suelto o comando desconocido: explicar cómo buscar (y dejar el menú de comandos al día).
+    const comandos = tg(env, "setMyCommands", { commands: COMANDOS }).catch(() => {});
+    const saludo = comando === "start" || comando === "ayuda" || comando === "help";
+    const sugerencia = !comando && resto
+      ? `\n\n👉 ¿Buscabas esto? <code>/juego ${esc(resto)}</code> o <code>/consola ${esc(resto)}</code>`
+      : "";
+    const intro = saludo ? "" : "Para buscar usá un comando 👇\n\n";
+    await enviar(env, chat, intro + AYUDA + sugerencia);
+    return comandos;
   }
-  if (bajo.startsWith("/id")) return enviar(env, chat, `Tu número de chat es <code>${chat}</code>`);
+  if (!resto) {
+    const ej = tipo === "consola" ? "/consola ps2" : "/juego chrono trigger";
+    return enviar(env, chat, `Escribí el nombre después del comando, por ejemplo: <code>${ej}</code>`);
+  }
 
-  const consulta = bajo.startsWith("/buscar") ? texto.split(/\s+/).slice(1).join(" ") : texto.replace(/^\//, "");
   const cat = await catalogo(env);
-  const resultados = buscar(consulta, cat.productos);
-  return enviar(env, chat, armarRespuesta(consulta, resultados, cat));
+  const resultados = buscar(resto, cat.productos, tipo);
+  return enviar(env, chat, armarRespuesta(resto, resultados, cat, tipo));
 }
 
 async function catalogo(env) {
@@ -107,19 +147,70 @@ function parecido(a, b) {
   return 1 - prev[b.length] / Math.max(a.length, b.length);
 }
 
-function buscar(consulta, productos) {
+// Alias de consolas (ya simplificados) -> nombre que usa el catálogo (el de PriceCharting).
+const CONSOLAS = {
+  "snes": "Super Nintendo", "super nintendo": "Super Nintendo", "super famicom": "Super Famicom", "sfc": "Super Famicom",
+  "n64": "Nintendo 64", "nintendo 64": "Nintendo 64",
+  "gamecube": "Gamecube", "game cube": "Gamecube", "ngc": "Gamecube", "gc": "Gamecube",
+  "wii": "Wii", "wii u": "Wii U", "wiiu": "Wii U",
+  "switch": "Nintendo Switch", "nintendo switch": "Nintendo Switch",
+  "gameboy": "GameBoy", "game boy": "GameBoy", "gb": "GameBoy",
+  "gameboy color": "GameBoy Color", "game boy color": "GameBoy Color", "gbc": "GameBoy Color",
+  "gameboy advance": "GameBoy Advance", "game boy advance": "GameBoy Advance", "gba": "GameBoy Advance",
+  "nintendo ds": "Nintendo DS", "nds": "Nintendo DS", "ds": "Nintendo DS",
+  "3ds": "Nintendo 3DS", "nintendo 3ds": "Nintendo 3DS",
+  "ps1": "Playstation", "psx": "Playstation", "psone": "Playstation", "ps one": "Playstation",
+  "playstation": "Playstation", "playstation 1": "Playstation",
+  "ps2": "Playstation 2", "playstation 2": "Playstation 2",
+  "ps3": "Playstation 3", "playstation 3": "Playstation 3",
+  "ps4": "Playstation 4", "playstation 4": "Playstation 4",
+  "ps5": "Playstation 5", "playstation 5": "Playstation 5",
+  "psp": "PSP", "vita": "Playstation Vita", "ps vita": "Playstation Vita", "psvita": "Playstation Vita",
+};
+const ALIAS_POR_LARGO = Object.keys(CONSOLAS).sort((a, b) => b.length - a.length);
+const PALABRAS_CONSOLA = /\b(consola|consolas|console|system)\b/;
+
+// Busca un alias de consola dentro de un texto simplificado. Devuelve [consola, texto sin el alias].
+function detectarConsola(simple) {
+  const t = ` ${simple} `;
+  for (const alias of ALIAS_POR_LARGO) {
+    if (t.includes(` ${alias} `)) return [CONSOLAS[alias], t.replace(` ${alias} `, " ").trim()];
+  }
+  return [null, simple];
+}
+
+const esHardware = (p) => (p.h !== undefined ? !!p.h : PALABRAS_CONSOLA.test(simplificar(p.n)));
+const consolaDe = (p) => p.c || detectarConsola(simplificar(p.n))[0];
+
+// Todas las palabras buscadas están en el nombre (tolerando errores de tipeo: "crono trigger").
+function coincide(palabras, nombre) {
+  return palabras.every((w) => nombre.some((x) => x === w || (w.length >= 4 && parecido(w, x) >= 0.75)));
+}
+
+// tipo: "juego" (solo juegos), "consola" (solo consolas) o "todo".
+// Si la búsqueda nombra una consola ("zelda n64"), también entran los productos de esa consola
+// aunque su nombre no la diga (algunas tiendas la ponen solo en la categoría).
+function buscar(consulta, productos, tipo = "todo") {
   const q = simplificar(consulta);
   const palabras = q.split(" ").filter(Boolean);
   if (!palabras.length) return [];
+  const [consola, resto] = detectarConsola(q);
+  const sinConsola = resto.split(" ").filter(Boolean);
   const res = productos.filter((p) => {
-    const nombre = simplificar(p.n);
-    const pn = new Set(nombre.split(" "));
-    if (palabras.every((w) => pn.has(w))) return true;
-    // Tolerar errores de tipeo palabra por palabra ("crono trigger").
-    const lista = [...pn];
-    return palabras.every((w) => lista.some((x) => x === w || (w.length >= 4 && parecido(w, x) >= 0.75)));
+    const hw = esHardware(p);
+    if ((tipo === "juego" && hw) || (tipo === "consola" && !hw)) return false;
+    const nombre = simplificar(p.n).split(" ");
+    if (coincide(palabras, nombre)) return true;
+    return !!consola && consolaDe(p) === consola && coincide(sinConsola, nombre);
   });
-  return res.sort((a, b) => a.p - b.p);
+  // El mismo producto puede aparecer en dos categorías de la tienda (con distinto link): va una sola vez.
+  const vistos = new Set();
+  return res
+    .sort((a, b) => a.p - b.p)
+    .filter((p) => {
+      const clave = `${p.t}|${p.n}|${p.p}`;
+      return !vistos.has(clave) && vistos.add(clave);
+    });
 }
 
 // ---------------------------------------------------------------- respuesta
@@ -127,6 +218,10 @@ function buscar(consulta, productos) {
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const num = (x, dec = 0) =>
   x.toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const usd = (x) => `US$${num(x)}`;
+
+const ESTADOS = { loose: "suelto", cib: "completo", new: "sellado" };
+const REGIONES = { jp: "japonés", pal: "PAL" };
 
 // Mercado Libre no deja leer sus publicaciones desde servidores (la API de búsqueda está cerrada y la web
 // bloquea a GitHub/Cloudflare), así que en vez de precios damos el link a la búsqueda ya armada.
@@ -135,30 +230,123 @@ function linkMercadoLibre(consulta) {
   return `🛒 <a href="https://listado.mercadolibre.com.ar/${encodeURIComponent(slug)}">Buscar "${esc(consulta)}" en Mercado Libre</a>`;
 }
 
-function armarRespuesta(consulta, resultados, cat) {
+function preciosPC(pc) {
+  return [["suelto", pc.l], ["completo", pc.cib], ["sellado", pc.new]]
+    .filter(([, v]) => v)
+    .map(([t, v]) => `${t} ${usd(v)}`)
+    .join(" · ");
+}
+
+// Precio de referencia internacional (PriceCharting) para un resultado, según el estado que dice la tienda
+// (si no lo dice, contra "suelto", que es el más bajo y por lo tanto la comparación más exigente).
+function referencia(r) {
+  const pc = r.pc || r.pcInferido;
+  if (!pc) return null;
+  const valor = { loose: pc.l, cib: pc.cib, new: pc.new };
+  const estado = r.e && valor[r.e] ? r.e : "loose";
+  return valor[estado] ? { usd: valor[estado], estado, pc } : null;
+}
+
+// Diferencia contra el precio internacional: positivo = más barato acá, negativo = más caro.
+function diferencia(r, dolar) {
+  const ref = referencia(r);
+  return ref ? 1 - r.p / dolar / ref.usd : null;
+}
+
+// Algunas tiendas no tienen el precio internacional de un producto pero sí de otro igual (mismo juego y
+// consola): se lo prestamos, así se pueden comparar todos.
+function completarReferencias(resultados) {
+  const porConsola = new Map();
+  for (const r of resultados) {
+    if (!r.pc) continue;
+    const c = consolaDe(r);
+    if (!porConsola.has(c)) porConsola.set(c, new Map());
+    porConsola.get(c).set(`${r.pc.n}|${r.pc.c}`, r.pc);
+  }
+  for (const r of resultados) {
+    if (r.pc) continue;
+    const refs = porConsola.get(consolaDe(r));
+    if (!refs || refs.size !== 1) continue;
+    const pc = [...refs.values()][0];
+    const palabras = simplificar(pc.n).split(" ").filter((w) => w && w !== "the");
+    if (coincide(palabras, simplificar(r.n).split(" "))) r.pcInferido = pc;
+  }
+}
+
+function comparacion(r, dolar) {
+  const ref = referencia(r);
+  if (!ref) return "❔ Sin precio internacional para comparar";
+  const dif = diferencia(r, dolar);
+  const pct = Math.round(Math.abs(dif) * 100);
+  const base = `internacional (${ESTADOS[ref.estado]} ${usd(ref.usd)})`;
+  if (dif >= 0.3) return `🔥 ${pct}% abajo del ${base}`;
+  if (dif >= 0.05) return `🟢 ${pct}% abajo del ${base}`;
+  if (dif > -0.05) return `⚪ Igual al ${base}`;
+  if (dif > -0.3) return `🟠 ${pct}% arriba del ${base}`;
+  return `🔴 ${pct}% arriba del ${base}`;
+}
+
+function item(r, i, dolar, marca) {
+  const detalles = [r.t, r.c, ESTADOS[r.e], REGIONES[r.r]].filter(Boolean).map(esc).join(" · ");
+  const lineas = [
+    `<b>${i}.</b> <a href="${esc(r.u)}">${esc(r.n)}</a>${marca ? `  ${marca}` : ""}`,
+    `🏪 ${detalles}`,
+    `💰 <b>$${num(r.p)}</b>  (≈ ${usd(r.p / dolar)})`,
+    comparacion(r, dolar),
+  ];
+  return lineas.join("\n");
+}
+
+function armarRespuesta(consulta, resultados, cat, tipo = "todo") {
+  const que = { juego: "🎮 Juego", consola: "🕹 Consola", todo: "🔍 Búsqueda" }[tipo];
   if (!resultados.length) {
-    return `🔍 No encontré <b>${esc(consulta)}</b> en ninguna de las tiendas.\nProbá con menos palabras (por ejemplo solo <i>ocarina</i>).\n\n${linkMercadoLibre(consulta)}`;
+    const otro = tipo === "juego" ? "consola" : tipo === "consola" ? "juego" : null;
+    const hayOtro = otro && buscar(consulta, cat.productos, otro).length;
+    return (
+      `${que}: <b>${esc(consulta)}</b>\n\n😕 No lo encontré en ninguna tienda.\n` +
+      (hayOtro ? `Sí hay resultados con <code>/${otro} ${esc(consulta)}</code>\n` : "") +
+      "Probá con menos palabras (por ejemplo solo <i>ocarina</i>).\n\n" +
+      linkMercadoLibre(consulta)
+    );
   }
-  const tiendas = [...new Set(resultados.map((r) => r.t))].sort();
-  const lineas = [`🔍 <b>${esc(consulta)}</b>: ${resultados.length} resultado(s) en ${tiendas.map(esc).join(", ")}`];
-  const conRef = resultados.find((r) => r.pc);
-  if (conRef) {
-    const pc = conRef.pc;
-    const partes = [["suelto", pc.l], ["completo", pc.cib], ["nuevo", pc.new]]
-      .filter(([, v]) => v)
-      .map(([t, v]) => `${t} US$${num(v, 2)}`);
-    lineas.push(`📈 PriceCharting (${esc(pc.n)} [${esc(pc.c)}]): ${partes.join(" · ")}`);
+  resultados = resultados.map((r) => ({ ...r }));
+  completarReferencias(resultados);
+  const mostrados = resultados.slice(0, MAX_RESULTADOS);
+
+  const tiendas = new Set(resultados.map((r) => r.t)).size;
+  const lineas = [
+    `${que}: <b>${esc(consulta)}</b>`,
+    `${resultados.length} resultado${resultados.length === 1 ? "" : "s"} en ${tiendas} tienda${tiendas === 1 ? "" : "s"}, del más barato al más caro`,
+  ];
+
+  // Precio internacional arriba: si todos son el mismo producto en PriceCharting, sus precios una sola vez.
+  const refs = new Map(mostrados.map((r) => r.pc || r.pcInferido).filter(Boolean).map((pc) => [`${pc.n}|${pc.c}`, pc]));
+  if (refs.size === 1) {
+    const pc = [...refs.values()][0];
+    lineas.push("", `🌎 <b>Precio internacional</b> (PriceCharting): ${esc(pc.n)} · ${esc(pc.c)}`, preciosPC(pc));
+  } else if (refs.size > 1) {
+    lineas.push("", "🌎 Cada resultado se compara con su precio internacional (PriceCharting).");
+  } else {
+    lineas.push("", "🌎 No tengo precio internacional (PriceCharting) para estos productos todavía.");
   }
-  lineas.push("");
-  for (const r of resultados.slice(0, MAX_RESULTADOS)) {
-    lineas.push(`• <a href="${esc(r.u)}">${esc(r.n)}</a>\n   ${esc(r.t)}: $${num(r.p)} (≈ US$${num(r.p / cat.dolar, 2)})`);
+
+  // Dónde conviene y dónde no: el que más abajo está del internacional y el que más arriba.
+  const comparados = mostrados.filter((r) => diferencia(r, cat.dolar) !== null);
+  const marcas = new Map();
+  if (comparados.length >= 2) {
+    const orden = [...comparados].sort((a, b) => diferencia(b, cat.dolar) - diferencia(a, cat.dolar));
+    marcas.set(orden[0], "⭐ <b>Mejor compra</b>");
+    marcas.set(orden[orden.length - 1], "👎 <b>Peor compra</b>");
   }
+
+  mostrados.forEach((r, i) => lineas.push("", item(r, i + 1, cat.dolar, marcas.get(r))));
   if (resultados.length > MAX_RESULTADOS) {
-    lineas.push(`\n…y ${resultados.length - MAX_RESULTADOS} más. Probá una búsqueda más precisa.`);
+    lineas.push("", `…y ${resultados.length - MAX_RESULTADOS} más. Sumá palabras o la consola para achicar.`);
   }
   const horas = (Date.now() / 1000 - cat.generado) / 3600;
+  const hace = horas < 24 ? `${Math.max(1, Math.round(horas))} h` : `${Math.round(horas / 24)} día(s)`;
   lineas.push("", linkMercadoLibre(consulta));
-  lineas.push(`\n<i>Precios de hace ${horas < 24 ? Math.round(horas) + " h" : Math.round(horas / 24) + " día(s)"}.</i>`);
+  lineas.push(`<i>Precios de hace ${hace} · dólar oficial $${num(cat.dolar)} · 🔥 30% o más abajo del internacional</i>`);
   return lineas.join("\n");
 }
 

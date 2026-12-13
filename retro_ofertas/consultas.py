@@ -124,7 +124,8 @@ def responder_consultas(cfg: dict) -> int:
         if texto.startswith("/start") or texto.startswith("/ayuda") or texto.lower() in {"hola", "ayuda"}:
             tg.enviar(AYUDA)
             continue
-        consulta = texto.split(maxsplit=1)[1] if texto.startswith("/buscar") and " " in texto else texto.lstrip("/")
+        comando = texto.split(maxsplit=1)
+        consulta = comando[1] if texto.startswith(("/buscar", "/juego", "/consola")) and len(comando) > 1 else texto.lstrip("/")
         if dolar is None:
             dolar = cotizacion(s, cfg["cambio"].get("tipo", "oficial"), cfg["cambio"].get("valor_fijo"))
         resultados = buscar_en_catalogo(consulta, catalogo)
