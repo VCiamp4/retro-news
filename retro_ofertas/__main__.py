@@ -239,7 +239,10 @@ def main(argv=None):
         from .exportar import exportar_catalogo
         from .servicios import BaseDatos, cotizacion
         c = cfg["cambio"]
-        n = exportar_catalogo(BaseDatos(gen["base_de_datos"]), cotizacion(sesion(), c.get("tipo", "oficial"), c.get("valor_fijo")), a.exportar)
+        from .lista import Lista
+        lista = Lista.cargar(gen["lista"]) if gen.get("lista") else None
+        n = exportar_catalogo(BaseDatos(gen["base_de_datos"]), cotizacion(sesion(), c.get("tipo", "oficial"), c.get("valor_fijo")),
+                              a.exportar, lista)
         log.info("Catálogo exportado: %d productos", n)
     elif a.consultas:
         from .consultas import responder_consultas

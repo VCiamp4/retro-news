@@ -25,7 +25,20 @@ Después seguí desde el paso 4 de abajo (secretos y `/setup`). Cada cambio en e
 5. Abrí en el navegador (cambiando lo que corresponde):
    `https://retro-news.<tu-subdominio>.workers.dev/setup?clave=<tu WEBHOOK_SECRET>`
    La dirección exacta del Worker aparece arriba en su página. Tiene que decir `"ok": true`.
-6. Mandale al bot el nombre de un juego. Listo.
+6. Mandale al bot `/juego chrono trigger` o `/consola ps2`. Listo.
+
+## Cómo se busca
+
+- `/juego <nombre>`: solo juegos. Se puede sumar la consola para achicar (`/juego zelda n64`).
+- `/consola <nombre>`: solo consolas (`/consola ps2`, `/consola game boy color`).
+- Texto sin comando: el bot explica cómo buscar.
+
+Cada resultado muestra tienda, consola, estado y región (si la tienda los aclara), precio en pesos y dólares,
+y la diferencia con el precio internacional de PriceCharting (🔥 30% o más abajo, 🟢 abajo, ⚪ igual,
+🟠/🔴 arriba). Se marcan la mejor y la peor compra. El menú de comandos de Telegram se carga solo
+(también al abrir `/setup`).
+
+Pruebas: `node --test cloudflare/worker.test.mjs`.
 
 Para volver atrás (que responda GitHub cada 10 minutos), abrí
 `https://api.telegram.org/bot<TOKEN>/deleteWebhook`.

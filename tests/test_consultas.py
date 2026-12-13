@@ -69,3 +69,24 @@ def test_exportar(tmp_path):
     assert exportar_catalogo(db, 1500, str(tmp_path / "c.json")) == 1
     d = json.load(open(tmp_path / "c.json"))
     assert d["dolar"] == 1500 and d["productos"][0]["pc"]["l"] == 200 and d["productos"][0]["p"] == 300000
+    assert d["productos"][0]["c"] == "Super Nintendo" and "h" not in d["productos"][0]
+
+
+def test_exportar_con_categoria(tmp_path):
+    """Goraku no pone la consola en el nombre: sale de la categoría. Las consolas se marcan con h=1."""
+    import json
+    from retro_ofertas.exportar import exportar_catalogo
+    from retro_ofertas.pricecharting import Referencia
+    db = BaseDatos(str(tmp_path / "d.sqlite3"))
+    db.guardar_catalogo("Goraku", [
+        Producto("Goraku", "Majora's Mask", "https://g/mm", 90000, pista_consola="Nintendo 64 nintendo 64"),
+        Producto("Goraku", "Playstation 2 Slim Blanca", "https://g/ps2", 420000, pista_consola="Consolas consolas"),
+        Producto("Akiba", "Persona 3 FES Japonés PS2 CIB", "https://a/p3", 100000, pista_consola="PlayStation 2"),
+    ])
+    db.cache_set("majora s mask|Nintendo 64|", Referencia("Majora's Mask", "Nintendo 64", "u", 40, 90, 300))
+    exportar_catalogo(db, 1500, str(tmp_path / "c.json"))
+    p = {x["u"]: x for x in json.load(open(tmp_path / "c.json"))["productos"]}
+    assert p["https://g/mm"]["c"] == "Nintendo 64" and p["https://g/mm"]["pc"]["cib"] == 90
+    assert "e" not in p["https://g/mm"]  # la tienda no dice el estado
+    assert p["https://g/ps2"]["h"] == 1 and p["https://g/ps2"]["c"] == "Playstation 2"
+    assert p["https://a/p3"]["e"] == "cib" and p["https://a/p3"]["r"] == "jp"

@@ -58,6 +58,10 @@ class BaseDatos:
             );
             """
         )
+        # Bases viejas: la categoría de la tienda (pista de consola) se agregó después.
+        columnas = {c[1] for c in self.con.execute("PRAGMA table_info(catalogo)")}
+        if "pista" not in columnas:
+            self.con.execute("ALTER TABLE catalogo ADD COLUMN pista TEXT")
 
     # Caché de PriceCharting. Guarda también los "no encontrado" para no repetir búsquedas.
     def cache_get(self, clave: str, max_dias: float):
@@ -86,13 +90,20 @@ class BaseDatos:
     def guardar_catalogo(self, tienda: str, productos) -> None:
         ahora = time.time()
         self.con.execute("DELETE FROM catalogo WHERE tienda=?", (tienda,))
-        self.con.executemany("INSERT OR REPLACE INTO catalogo VALUES (?,?,?,?,?,?)",
-                             [(p.url, p.tienda, p.nombre, p.precio_ars, int(p.disponible), ahora) for p in productos])
+        self.con.executemany(
+            "INSERT OR REPLACE INTO catalogo (url, tienda, nombre, precio_ars, disponible, actualizado, pista) "
+            "VALUES (?,?,?,?,?,?,?)",
+            [(p.url, p.tienda, p.nombre, p.precio_ars, int(p.disponible), ahora, p.pista_consola) for p in productos])
         self.con.commit()
 
     def catalogo(self) -> list[tuple]:
         return self.con.execute(
             "SELECT tienda, nombre, precio_ars, url, actualizado FROM catalogo WHERE disponible=1").fetchall()
+
+    def catalogo_con_pista(self) -> list[tuple]:
+        """Como catalogo(), pero con la categoría de la tienda al final (tienda, nombre, precio, url, pista)."""
+        return self.con.execute(
+            "SELECT tienda, nombre, precio_ars, url, pista FROM catalogo WHERE disponible=1").fetchall()
 
     # Productos vistos en corridas anteriores (para detectar novedades).
     def tienda_conocida(self, tienda: str) -> bool:
