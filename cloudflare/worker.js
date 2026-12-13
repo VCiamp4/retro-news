@@ -128,9 +128,16 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const num = (x, dec = 0) =>
   x.toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
+// Mercado Libre no deja leer sus publicaciones desde servidores (la API de búsqueda está cerrada y la web
+// bloquea a GitHub/Cloudflare), así que en vez de precios damos el link a la búsqueda ya armada.
+function linkMercadoLibre(consulta) {
+  const slug = simplificar(consulta).replace(/ /g, "-");
+  return `🛒 <a href="https://listado.mercadolibre.com.ar/${encodeURIComponent(slug)}">Buscar "${esc(consulta)}" en Mercado Libre</a>`;
+}
+
 function armarRespuesta(consulta, resultados, cat) {
   if (!resultados.length) {
-    return `🔍 No encontré <b>${esc(consulta)}</b> en ninguna de las tiendas.\nProbá con menos palabras (por ejemplo solo <i>ocarina</i>).`;
+    return `🔍 No encontré <b>${esc(consulta)}</b> en ninguna de las tiendas.\nProbá con menos palabras (por ejemplo solo <i>ocarina</i>).\n\n${linkMercadoLibre(consulta)}`;
   }
   const tiendas = [...new Set(resultados.map((r) => r.t))].sort();
   const lineas = [`🔍 <b>${esc(consulta)}</b>: ${resultados.length} resultado(s) en ${tiendas.map(esc).join(", ")}`];
@@ -150,6 +157,7 @@ function armarRespuesta(consulta, resultados, cat) {
     lineas.push(`\n…y ${resultados.length - MAX_RESULTADOS} más. Probá una búsqueda más precisa.`);
   }
   const horas = (Date.now() / 1000 - cat.generado) / 3600;
+  lineas.push("", linkMercadoLibre(consulta));
   lineas.push(`\n<i>Precios de hace ${horas < 24 ? Math.round(horas) + " h" : Math.round(horas / 24) + " día(s)"}.</i>`);
   return lineas.join("\n");
 }
