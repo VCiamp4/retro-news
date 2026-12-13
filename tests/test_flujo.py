@@ -26,6 +26,15 @@ def test_listado_tiendanube():
     assert prods[2].precio_ars == 1317500
 
 
+def test_listado_tiendanube_sin_stock_otros_temas():
+    prods, _ = parsear_listado_tiendanube(leer("tiendanube_stock_temas.html"), "https://tienda.test/", "T")
+    estado = {p.nombre: (p.disponible, p.precio_ars) for p in prods}
+    assert estado["Silent Hill 3 PS2"] == (False, 80000)        # etiqueta "Sin stock" visible
+    assert estado["Resident Evil 4 PS2"] == (True, 30000)       # etiqueta oculta: hay stock
+    assert estado["Pilotwings - Videojuego SNES"][0] is False   # variantes en un hijo, sin stock
+    assert estado["Gradius III - Videojuego SNES"] == (True, 45000)
+
+
 def test_pricecharting_parsers():
     refs = parsear_resultados(leer("pc_busqueda.html"))
     assert len(refs) == 2 and refs[0].loose == 95.5 and refs[0].new == 1250 and refs[1].new is None

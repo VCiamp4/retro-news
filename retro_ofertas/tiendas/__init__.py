@@ -70,6 +70,24 @@ def parsear_precio_ars(texto: str) -> float | None:
 
 # --------------------------------------------------------------------------- Tiendanube
 
+SELECTOR_ETIQUETA_STOCK = (
+    ".js-stock-label, .js-stock-label-private, [data-store=product-item-label-stock], "
+    ".label-no-stock, .item-label-no-stock"
+)
+
+
+def etiqueta_sin_stock_visible(item) -> bool:
+    """True si el item muestra la etiqueta "Sin stock". Los temas la traen siempre en el HTML
+    y la ocultan con display:none cuando hay stock, así que solo cuenta si está visible."""
+    for etiqueta in item.select(SELECTOR_ETIQUETA_STOCK):
+        if "display:none" in (etiqueta.get("style") or "").replace(" ", "").lower():
+            continue
+        texto = f"{etiqueta.get('data-label', '')} {etiqueta.get_text(' ', strip=True)}".lower()
+        if "sin stock" in texto or "agotado" in texto:
+            return True
+    return False
+
+
 def parsear_listado_tiendanube(html: str, base: str, tienda: str) -> tuple[list[Producto], str | None]:
     """Parsea una página de categoría de Tiendanube. Devuelve (productos, nombre de la categoría)."""
     soup = BeautifulSoup(html, "html.parser")
@@ -95,7 +113,11 @@ def parsear_listado_tiendanube(html: str, base: str, tienda: str) -> tuple[list[
             continue
 
         precio, disponible = None, True
+        # El JSON de variantes puede estar en el propio item o en un hijo (depende del tema).
         variantes_raw = item.get("data-variants")
+        if not variantes_raw:
+            hijo = item.select_one("[data-variants]")
+            variantes_raw = hijo.get("data-variants") if hijo else None
         if variantes_raw:
             try:
                 variantes = json.loads(variantes_raw)
@@ -105,21 +127,15 @@ def parsear_listado_tiendanube(html: str, base: str, tienda: str) -> tuple[list[
                 if precios:
                     precio = min(precios)
                 disponible = bool(disponibles)
-            except (ValueError, TypeError, KeyError):
+            except (ValueError, TypeError, KeyError, AttributeError):
                 pass
         if precio is None:
             precio_el = item.select_one(".js-price-display, .item-price, [itemprop=price]")
             if precio_el:
                 precio = parsear_precio_ars(precio_el.get("content") or precio_el.get_text(" ", strip=True))
         clases = " ".join(item.get("class", []))
-        if "out-of-stock" in clases or "no-stock" in clases:
+        if "out-of-stock" in clases or "no-stock" in clases or etiqueta_sin_stock_visible(item):
             disponible = False
-        elif not variantes_raw:
-            # Sin JSON de variantes miramos la etiqueta visible (muchos temas la traen oculta, por eso
-            # solo se usa como último recurso).
-            etiqueta = item.select_one(".js-stock-label, .label-no-stock, .item-label-no-stock")
-            if etiqueta and "display:none" not in (etiqueta.get("style") or "").replace(" ", ""):
-                disponible = False
         if precio is None:
             continue
         productos.append(Producto(tienda, nombre, url, precio, disponible, categoria))
