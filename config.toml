@@ -88,3 +88,19 @@ categorias = [
 max_paginas = 20
 descuento_transferencia = 0.10
 excluir = ["joystick", "control", "figura", "figure", "ost", "soundtrack", "banda sonora", "vinilo", "cd musica", "artbook", "peluche"]
+
+[[tiendas]]
+nombre = "Museum Games"
+plataforma = "woocommerce"
+url = "https://museumgames.com.ar"
+max_paginas = 60
+# Venden muchos cartuchos clon ("Cartucho Compatible Sega 16 Bits"): afuera.
+excluir = ["compatible", "clon", "figura", "action figure", "remera", "libro", "revista", "repuesto"]
+
+[[tiendas]]
+nombre = "Videogamers_"
+plataforma = "videogamers"
+url = "https://vdgmrs.com.ar/web"
+# Su catálogo trae también electrónica e informática: solo videojuegos.
+solo_categorias = ["01 Videojuegos"]
+excluir = ["joystick", "control", "funda", "cable", "amiibo"]

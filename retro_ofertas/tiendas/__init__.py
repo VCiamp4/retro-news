@@ -215,15 +215,49 @@ def scrapear_woocommerce(cfg: dict, s: requests.Session, pausa: float) -> Iterat
                 continue
             cats = it.get("categories") or []
             nombre = BeautifulSoup(it.get("name", ""), "html.parser").get_text()
+            # Todas las categorías como pista ("PLAYSTATION 2 Juegos Originales"): la última sola suele ser "Juegos".
+            pista = " ".join(BeautifulSoup(c.get("name", ""), "html.parser").get_text() for c in cats) or None
             yield Producto(cfg["nombre"], nombre, it.get("permalink", ""), precio,
-                           bool(it.get("is_in_stock", True)), cats[-1]["name"] if cats else None)
+                           bool(it.get("is_in_stock", True)), pista)
         time.sleep(pausa)
+
+
+# --------------------------------------------------------------------------- Videogamers_
+
+def parsear_videogamers(datos: dict, cfg: dict) -> list[Producto]:
+    """Catálogo JSON de Videogamers_ (/web/api.php). Precio = el de transferencia (oferta si hay)."""
+    base = cfg["url"].rstrip("/")
+    solo = [simplificar_basico(c) for c in cfg.get("solo_categorias", [])]
+    productos = []
+    for it in datos.get("products", []):
+        cats = it.get("categories") or []
+        if solo and not any(simplificar_basico(c) in solo for c in cats):
+            continue
+        oferta = float(it.get("offerPrice") or 0)
+        precio = oferta if oferta > 0 else float(it.get("price") or 0)
+        if precio <= 0 or not it.get("name") or not it.get("sku"):
+            continue
+        nombre = it["name"].strip()
+        if it.get("condition") == "U" and "usado" not in nombre.lower():
+            nombre += " (usado)"
+        productos.append(Producto(cfg["nombre"], nombre, f"{base}/?sku={it['sku']}", precio,
+                                  it.get("state") == "D", " ".join(cats[1:]) or None))
+    return productos
+
+
+def scrapear_videogamers(cfg: dict, s: requests.Session, pausa: float) -> Iterator[Producto]:
+    r = s.get(cfg["url"].rstrip("/") + "/api.php", timeout=60)
+    r.raise_for_status()
+    productos = parsear_videogamers(r.json(), cfg)
+    log.info("%s: %d productos", cfg["nombre"], len(productos))
+    yield from productos
 
 
 SCRAPERS = {
     "tiendanube": scrapear_tiendanube,
     "shopify": scrapear_shopify,
     "woocommerce": scrapear_woocommerce,
+    "videogamers": scrapear_videogamers,
 }
 
 
