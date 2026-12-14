@@ -40,7 +40,7 @@ avisar_si_no_hay = false
 # Palabras que descartan un producto en todas las tiendas (accesorios, repros, partes sueltas).
 excluir_siempre = [
   "repro", "reproduccion", "replica", "bootleg", "para", "terminal", "pila", "carcasa", "cargador",
-  "transformador", "solo manual", "solo caja", "caratula", "inserto", "funda", "protector", "lente",
+  "transformador", "solo manual", "solo caja", "caja vacia", "emulador", "caratula", "inserto", "funda", "protector", "lente",
   "flex", "boton", "botones", "pantalla", "repuesto", "cable", "joystick", "control", "memory card",
 ]
 
@@ -95,7 +95,7 @@ plataforma = "woocommerce"
 url = "https://museumgames.com.ar"
 max_paginas = 60
 # Venden muchos cartuchos clon ("Cartucho Compatible Sega 16 Bits"): afuera.
-excluir = ["compatible", "clon", "figura", "action figure", "remera", "libro", "revista", "repuesto"]
+excluir = ["compatible", "clon", "game box", "juegos en 1", "figura", "action figure", "remera", "libro", "revista", "repuesto"]
 
 [[tiendas]]
 nombre = "Videogamers_"
