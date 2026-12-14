@@ -21,12 +21,19 @@ const CATALOGO = {
   ],
 };
 
+let paginaPC = "<html></html>";
+const pedidosPC = [];
+
 async function mandar(texto) {
   const enviados = [];
   const llamados = [];
   globalThis.fetch = async (url, opts) => {
     url = String(url);
     if (url.includes("catalogo.json")) return new Response(JSON.stringify(CATALOGO));
+    if (url.includes("pricecharting.com")) {
+      pedidosPC.push(url);
+      return new Response(paginaPC);
+    }
     const metodo = url.split("/").pop();
     llamados.push(metodo);
     if (metodo === "sendMessage") enviados.push(JSON.parse(opts.body).text);
@@ -101,4 +108,40 @@ test("comando sin nombre, /start y /id", async () => {
   assert.match((await mandar("/start")).txt, /Para buscar un juego/);
   assert.match((await mandar("/id")).txt, /42/);
   assert.match((await mandar("/juego@RetroNews_bot god of war")).txt, /God of War/);
+});
+
+test("sin precio en el catálogo lo busca en PriceCharting en el momento", async () => {
+  CATALOGO.productos.push(
+    { t: "Goraku", n: "The Legend of Zelda: Ocarina of Time", p: 75000, u: "https://g/oot1" },
+    { t: "Goraku", n: "Zelda Ocarina Of Time", p: 52000, u: "https://g/oot2", c: "Nintendo 64" },
+  );
+  paginaPC = `<table><tbody>
+<tr id="product-1" data-product="1"><td class="title" title="1"><a href="/game/nintendo-64/zelda-ocarina-of-time-master-quest">Zelda Ocarina of Time Master Quest</a></td><td class="console">Nintendo 64</td>
+<td class="price numeric used_price"><span class="js-price">$90.00</span></td><td class="price numeric cib_price"><span class="js-price">$200.00</span></td><td class="price numeric new_price"><span class="js-price"></span></td></tr>
+<tr id="product-2" data-product="2"><td class="title" title="2"><a href="/game/nintendo-64/zelda-ocarina-of-time">Zelda Ocarina of Time</a></td><td class="console">Nintendo 64</td>
+<td class="price numeric used_price"><span class="js-price">$40.00</span></td><td class="price numeric cib_price"><span class="js-price">$120.50</span></td><td class="price numeric new_price"><span class="js-price">$1,500.00</span></td></tr>
+<tr id="product-3"><td class="title"><a href="/game/gamecube/zelda-ocarina-of-time">Zelda Ocarina of Time</a></td><td class="console">Gamecube</td>
+<td class="price numeric used_price"><span class="js-price">$30.00</span></td><td class="price numeric cib_price"></td><td class="price numeric new_price"></td></tr>
+</tbody></table>`;
+  const { txt } = await mandar("/juego zelda ocarina of time");
+  assert.ok(pedidosPC.some((u) => u.includes("q=zelda%20ocarina%20of%20time%20Nintendo%2064")));
+  assert.match(txt, /Precio internacional<\/b> \(PriceCharting, consultado recién\): Zelda Ocarina of Time · Nintendo 64/);
+  assert.match(txt, /suelto US\$40 · completo US\$121 · sellado US\$1\.500/);
+  // Los dos de Goraku se comparan; el japonés de Akiba no (en PriceCharting es otra ficha).
+  assert.match(txt, /\$52\.000.*\n🔴 30% arriba del internacional \(suelto US\$40\)/);
+  assert.match(txt, /\$75\.000.*\n🔴 \d+% arriba del internacional/);
+  assert.match(txt, /\$80\.000.*\n❔ Sin precio internacional/);
+  assert.match(txt, /⭐ <b>Mejor compra/);
+
+  // Si el catálogo ya trae el precio, no consulta PriceCharting.
+  pedidosPC.length = 0;
+  await mandar("/juego chrono trigger");
+  assert.equal(pedidosPC.length, 0);
+
+  // Página de producto (un solo resultado) y PriceCharting caído.
+  paginaPC = `<h1 id="product_name" class="chart_title">Zelda Ocarina of Time <a href="/console/nintendo-64">Nintendo 64</a></h1>
+<td id="used_price"><span class="price js-price">$41.00</span></td><td id="complete_price"><span class="price js-price">$99.00</span></td><td id="new_price"><span class="price js-price">-</span></td>`;
+  assert.match((await mandar("/juego zelda ocarina of time")).txt, /suelto US\$41 · completo US\$99/);
+  paginaPC = "error";
+  assert.match((await mandar("/juego zelda ocarina of time")).txt, /Sin precio internacional/);
 });

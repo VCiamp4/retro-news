@@ -102,7 +102,9 @@ async function responder(update, env) {
   }
 
   const cat = await catalogo(env);
-  const resultados = buscar(resto, cat.productos, tipo);
+  const resultados = buscar(resto, cat.productos, tipo).map((r) => ({ ...r }));
+  completarReferencias(resultados);
+  await completarConPriceCharting(resto, resultados, tipo);
   return enviar(env, chat, armarRespuesta(resto, resultados, cat, tipo));
 }
 
@@ -323,7 +325,8 @@ function armarRespuesta(consulta, resultados, cat, tipo = "todo") {
   const refs = new Map(mostrados.map((r) => r.pc || r.pcInferido).filter(Boolean).map((pc) => [`${pc.n}|${pc.c}`, pc]));
   if (refs.size === 1) {
     const pc = [...refs.values()][0];
-    lineas.push("", `🌎 <b>Precio internacional</b> (PriceCharting): ${esc(pc.n)} · ${esc(pc.c)}`, preciosPC(pc));
+    const vivo = mostrados.some((r) => r.pcEnVivo) ? ", consultado recién" : "";
+    lineas.push("", `🌎 <b>Precio internacional</b> (PriceCharting${vivo}): ${esc(pc.n)} · ${esc(pc.c)}`, preciosPC(pc));
   } else if (refs.size > 1) {
     lineas.push("", "🌎 Cada resultado se compara con su precio internacional (PriceCharting).");
   } else {
@@ -348,6 +351,126 @@ function armarRespuesta(consulta, resultados, cat, tipo = "todo") {
   lineas.push("", linkMercadoLibre(consulta));
   lineas.push(`<i>Precios de hace ${hace} · dólar oficial $${num(cat.dolar)} · 🔥 30% o más abajo del internacional</i>`);
   return lineas.join("\n");
+}
+
+// ---------------------------------------------------------------- PriceCharting en el momento
+
+// Si ningún resultado trae precio internacional en el catálogo (PriceCharting solo se consulta de noche para
+// los juegos de la lista), lo buscamos ahora en la web pública de PriceCharting. Una sola consulta por
+// búsqueda, con caché de un día en Cloudflare. Si falla o tarda, se responde igual sin precio.
+const PC_BASE = "https://www.pricecharting.com";
+const PALABRAS_VACIAS = new Set(["the", "of", "a", "and", "legend"]);
+
+const sinEtiquetas = (h) =>
+  h.replace(/<[^>]*>/g, " ")
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+function dolares(h) {
+  const m = h && sinEtiquetas(h).match(/\$\s*([\d,]+(?:\.\d+)?)/);
+  return m ? parseFloat(m[1].replace(/,/g, "")) : null;
+}
+
+// Página de resultados de búsqueda (o la del producto, cuando hay uno solo y PriceCharting redirige).
+function parsearPC(html) {
+  const refs = [];
+  for (const fila of html.split(/<tr[^>]*\bid="product-/).slice(1)) {
+    const bloque = fila.split(/<\/tr>/)[0];
+    const titulo = bloque.match(/<td[^>]*class="[^"]*\btitle\b[^"]*"[^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/);
+    if (!titulo) continue;
+    const celda = (clase) => (bloque.match(new RegExp(`<td[^>]*class="[^"]*\\b${clase}\\b[^"]*"[^>]*>([\\s\\S]*?)</td>`)) || [])[1];
+    refs.push({
+      n: sinEtiquetas(titulo[1]),
+      c: sinEtiquetas(celda("console") || ""),
+      l: dolares(celda("used_price")),
+      cib: dolares(celda("cib_price")),
+      new: dolares(celda("new_price")),
+    });
+  }
+  if (refs.length) return refs;
+  const h1 = html.match(/<h1[^>]*id="product_name"[^>]*>([\s\S]*?)<\/h1>/);
+  if (h1) {
+    const c = sinEtiquetas((h1[1].match(/<a[^>]*>([\s\S]*?)<\/a>/) || [])[1] || "");
+    let n = sinEtiquetas(h1[1]);
+    if (c && n.endsWith(c)) n = n.slice(0, -c.length).trim();
+    const precio = (id) => dolares((html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</td>`)) || [])[1]);
+    refs.push({ n, c, l: precio("used_price"), cib: precio("complete_price"), new: precio("new_price") });
+  }
+  return refs;
+}
+
+const palabrasClave = (t) => simplificar(t).split(" ").filter((w) => w && !PALABRAS_VACIAS.has(w));
+
+// Elige el resultado de PriceCharting que corresponde a la búsqueda y a la consola de los productos.
+function elegirPC(refs, consulta, consola) {
+  const [, resto] = detectarConsola(simplificar(consulta));
+  const buscadas = palabrasClave(resto);
+  let mejor = null;
+  let puntaje = -Infinity;
+  for (const ref of refs) {
+    if (!ref.l && !ref.cib && !ref.new) continue;
+    if (consola && simplificar(ref.c) !== simplificar(consola)) continue;
+    const nombre = palabrasClave(ref.n);
+    if (!coincide(buscadas, nombre)) continue;
+    // Preferir el nombre más corto (la versión común antes que "[Player's Choice]" o "Master Quest").
+    const p = -(nombre.length - buscadas.length) - (ref.n.includes("[") ? 2 : 0);
+    if (p > puntaje) [mejor, puntaje] = [ref, p];
+  }
+  return mejor;
+}
+
+async function buscarPC(consulta, consola) {
+  const q = `${detectarConsola(simplificar(consulta))[1]} ${consola || ""}`.trim();
+  const url = `${PC_BASE}/search-products?type=prices&q=${encodeURIComponent(q)}`;
+  const r = await fetch(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; retro-news-bot)",
+      "Accept-Language": "en-US,en;q=0.9",
+    },
+    cf: { cacheTtl: 86400, cacheEverything: true },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!r.ok) throw new Error(`PriceCharting ${r.status}`);
+  return parsearPC(await r.text());
+}
+
+// La consola más común entre los resultados (los que no son japoneses ni PAL, que en PriceCharting son otra ficha).
+function consolaPrincipal(resultados) {
+  const cuenta = new Map();
+  for (const r of resultados) {
+    const c = consolaDe(r);
+    if (c && !r.r) cuenta.set(c, (cuenta.get(c) || 0) + 1);
+  }
+  return [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+
+async function completarConPriceCharting(consulta, resultados, tipo) {
+  if (tipo === "consola" || !resultados.length) return;
+  const mostrados = resultados.slice(0, MAX_RESULTADOS);
+  if (mostrados.some((r) => r.pc || r.pcInferido)) return;
+  const consola = consolaPrincipal(mostrados) || detectarConsola(simplificar(consulta))[0];
+  let ref = null;
+  try {
+    ref = elegirPC(await buscarPC(consulta, consola), consulta, consola);
+  } catch (e) {
+    console.error("PriceCharting en el momento falló:", e.message);
+    return;
+  }
+  if (!ref) return;
+  const palabras = palabrasClave(ref.n);
+  for (const r of resultados) {
+    if (r.pc || r.r) continue;
+    const c = consolaDe(r);
+    if (consola && c && c !== consola) continue;
+    if (coincide(palabras, simplificar(r.n).split(" "))) {
+      r.pcInferido = ref;
+      r.pcEnVivo = true;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- Telegram
