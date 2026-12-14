@@ -43,3 +43,12 @@ def test_excluir_clones():
                          mock.Mock(status_code=200, json=lambda: [], raise_for_status=lambda: None)]
     cfg = {"nombre": "Museum Games", "plataforma": "woocommerce", "url": "https://x", "excluir": ["compatible"]}
     assert scrapear(cfg, s, 0) == []
+
+
+def test_woocommerce_ignora_precio_cero():
+    item = {"name": "Zelda Ocarina of Time | Nintendo 64", "permalink": "u", "is_in_stock": True,
+            "prices": {"price": "0", "currency_minor_unit": 2}, "categories": []}
+    s = mock.Mock()
+    s.get.side_effect = [mock.Mock(status_code=200, json=lambda: [item], raise_for_status=lambda: None),
+                         mock.Mock(status_code=200, json=lambda: [], raise_for_status=lambda: None)]
+    assert list(scrapear_woocommerce({"nombre": "M", "url": "https://x"}, s, 0)) == []

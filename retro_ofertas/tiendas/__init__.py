@@ -213,6 +213,8 @@ def scrapear_woocommerce(cfg: dict, s: requests.Session, pausa: float) -> Iterat
                 precio = int(precios["price"]) / (10 ** minor)
             except (KeyError, ValueError):
                 continue
+            if precio <= 0:  # "Consultar precio"
+                continue
             cats = it.get("categories") or []
             nombre = BeautifulSoup(it.get("name", ""), "html.parser").get_text()
             # Todas las categorías como pista ("PLAYSTATION 2 Juegos Originales"): la última sola suele ser "Juegos".
