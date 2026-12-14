@@ -238,7 +238,7 @@ def parsear_videogamers(datos: dict, cfg: dict) -> list[Producto]:
         if precio <= 0 or not it.get("name") or not it.get("sku"):
             continue
         nombre = it["name"].strip()
-        if it.get("condition") == "U" and "usado" not in nombre.lower():
+        if it.get("condition") == "U" and "usad" not in nombre.lower():
             nombre += " (usado)"
         productos.append(Producto(cfg["nombre"], nombre, f"{base}/?sku={it['sku']}", precio,
                                   it.get("state") == "D", " ".join(cats[1:]) or None))

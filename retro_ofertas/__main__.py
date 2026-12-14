@@ -7,6 +7,8 @@ import logging
 import re
 import sys
 import time
+
+import requests
 import tomllib
 from dataclasses import dataclass
 
@@ -140,6 +142,15 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
             productos = scrapear(tienda, s, pausa)
         except Exception as ex:  # noqa: BLE001  una tienda caída no frena al resto
             log.error("Falló %s: %s", tienda["nombre"], ex)
+            if isinstance(ex, requests.ConnectionError):
+                import socket
+                from urllib.parse import urlparse
+                host = urlparse(tienda["url"]).hostname
+                try:
+                    ips = sorted({a[4][0] for a in socket.getaddrinfo(host, 443)})
+                except OSError as e:
+                    ips = [f"DNS falló: {e}"]
+                log.error("  %s resuelve a: %s", host, ", ".join(ips))
             continue
         db.guardar_catalogo(tienda["nombre"], productos)
         if not resumir:

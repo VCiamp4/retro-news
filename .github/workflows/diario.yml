@@ -9,6 +9,10 @@ on:
         description: "Solo mostrar las ofertas en el log, sin mandar Telegram ni guardar nada"
         type: boolean
         default: false
+      tienda:
+        description: "Opcional: correr solo la tienda cuyo nombre contenga este texto (para probar)"
+        type: string
+        default: ""
 
 # Las dos tareas comparten la misma base de datos: que nunca corran al mismo tiempo.
 concurrency:
@@ -39,6 +43,7 @@ jobs:
           python -m retro_ofertas
           ${{ inputs.sin_enviar && '--sin-enviar' || '' }}
           ${{ github.event_name == 'workflow_dispatch' && !inputs.sin_enviar && '--forzar' || '' }}
+          ${{ inputs.tienda && format('--tienda "{0}"', inputs.tienda) || '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
