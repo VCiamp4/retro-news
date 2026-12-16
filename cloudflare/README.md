@@ -34,8 +34,11 @@ Después seguí desde el paso 4 de abajo (secretos y `/setup`). Cada cambio en e
 - Texto sin comando: el bot explica cómo buscar.
 
 Formato de la respuesta (pensado para leer en el celular):
-- Resultados agrupados por consola, del más barato al más caro (hasta 10). Si todos los de una consola
-  se comparan con la misma ficha de PriceCharting, su precio internacional va una vez arriba del grupo.
+- Se muestran las 5 publicaciones más baratas, con a lo sumo 2 por tienda mientras haya otras tiendas,
+  agrupadas por consola. Si todos los de una consola se comparan con la misma ficha de PriceCharting, su
+  precio internacional va una vez arriba del grupo.
+- Si la búsqueda nombra una consola (`/juego star wars racer n64`), también entran las publicaciones que no
+  aclaran consola pero son el mismo título ("Consola sin aclarar"). Se ignoran palabras como "de" o "juego".
 - Dos líneas por resultado: arriba el precio en pesos y dólares con un semáforo contra el precio de afuera
   (🔥 30% o más barato, 🟢 más barato, ⚪ igual, 🟠/🔴 más caro, ▫️ sin dato); abajo el nombre (con link,
   sin el "- Videojuego GB" que repiten las tiendas), tienda, estado y región.

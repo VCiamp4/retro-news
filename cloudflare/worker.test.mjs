@@ -180,3 +180,36 @@ test("muchos resultados: agrupa por consola, sugiere cómo achicar y no se pasa 
     CATALOGO.productos = guardados;
   }
 });
+
+test("con consola también trae los que la tienda no aclara, y tolera 'de'", async () => {
+  CATALOGO.productos.push(
+    { t: "Game On Retro", n: "Star Wars Episode 1: Racer - Videojuego N64", p: 49088, u: "https://go/swr", c: "Nintendo 64" },
+    { t: "Game On Retro", n: "Star Wars Episode I: Racer - Videojuego Switch", p: 126225, u: "https://go/swrs", c: "Nintendo Switch" },
+    { t: "Goraku", n: "Star Wars Episode 1 Racer", p: 40000, u: "https://g/swr" },
+  );
+  for (const q of ["/juego star wars racer n64", "/juego star wars racer de n64"]) {
+    const { txt } = await mandar(q);
+    assert.match(txt, /2 resultados en 2 tiendas/, q);
+    assert.match(txt, /<b>Nintendo 64<\/b>[\s\S]*Game On Retro[\s\S]*<b>Consola sin aclarar[\s\S]*Goraku/, q);
+    assert.doesNotMatch(txt, /Switch/, q);
+  }
+});
+
+test("muestra 5 publicaciones y no deja que una tienda tape a las demás", async () => {
+  const guardados = CATALOGO.productos;
+  CATALOGO.productos = [
+    ...Array.from({ length: 6 }, (_, i) => ({ t: "Game On Retro", n: `Crash Bandicoot ${i}`, p: 10000 + i, u: `https://go/c${i}`, c: "Playstation" })),
+    { t: "Goraku", n: "Crash Bandicoot", p: 30000, u: "https://g/c", c: "Playstation" },
+    { t: "Akiba", n: "Crash Bandicoot", p: 40000, u: "https://a/c", c: "Playstation" },
+  ];
+  try {
+    const { txt } = await mandar("/juego crash bandicoot");
+    assert.match(txt, /8 resultados en 3 tiendas\. Los 5 más baratos, de varias tiendas:/);
+    assert.equal((txt.match(/ · Game On Retro/g) || []).length, 3); // 2 por tienda + 1 para completar
+    assert.match(txt, /Goraku/);
+    assert.match(txt, /Akiba/);
+    assert.match(txt, /…y 3 más/);
+  } finally {
+    CATALOGO.productos = guardados;
+  }
+});
