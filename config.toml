@@ -22,12 +22,24 @@ tipo = "oficial"
 # Se usa si tipo = "fijo" o si la consulta a dolarapi falla.
 valor_fijo = 1450
 
+[importacion]
+# "Traerlo saldría": precio de PriceCharting + envío, más IVA, al dólar de [cambio].
+# Hasta US$400 por envío se paga solo IVA (Decreto 604/2026, 5 envíos por año). Pagando con tarjeta en
+# pesos se suma la percepción del 30%; con dólares propios no.
+envio_usd = 20
+iva = 0.21
+
 [pricecharting]
 # Segundos de espera entre consultas a PriceCharting (sé amable con el sitio).
 pausa_segundos = 2.0
 # Cuántos días guardar en caché el precio de un juego antes de volver a consultarlo.
 # 7 días: el top analiza todo el catálogo cada 2 días y así se consulta mucho menos a PriceCharting.
 cache_dias = 7
+# Además de la lista, se busca el precio de los demás juegos de las plataformas del alcance, de a
+# esta cantidad por corrida (los que todavía no tienen precio o lo tienen viejo, más caros primero).
+completar_por_corrida = 300
+# Esos precios se renuevan cada tantos días.
+completar_cache_dias = 14
 
 [general]
 pausa_entre_paginas = 1.0

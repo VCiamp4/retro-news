@@ -9,6 +9,11 @@ from .normalizar import Normalizado, simplificar
 
 PALABRAS_CONSOLA = re.compile(r"\b(consola|consolas|console|system)\b")
 PREFIJO_REGION = re.compile(r"^(JP|PAL) ")
+# Modelos, ediciones y consolas modificadas: valen distinto que el modelo base, así que no se comparan.
+VARIANTES_CONSOLA = re.compile(
+    r"\b(pocket|micro|mini|classic|jr|junior|lite|oled|pro|xl|ll|2ds|new|go|sp|edition|edicion|limited|"
+    r"funtastic|pikachu|special|mod|modificada|ips|lcd|backlight|retroiluminada|custom|scope|super set|"
+    r"color|colour|clear|cristal|crystal|bundle|pack)\b")
 
 
 @dataclass
@@ -44,9 +49,11 @@ class Lista:
         palabras = set(titulo.split())
         return any(j <= palabras for j in self.juegos)
 
-    def busqueda_consola(self, n: Normalizado) -> Normalizado | None:
+    def busqueda_consola(self, n: Normalizado, nombre: str = "") -> Normalizado | None:
         """Para un producto que es una consola, devuelve qué buscar en PriceCharting (o None si no está en la lista)."""
-        if not n.consola:
+        # En el nombre completo "color" no cuenta: "Game Boy Color" es su propia consola, no una variante.
+        if (not n.consola or VARIANTES_CONSOLA.search(n.titulo)
+                or VARIANTES_CONSOLA.search(re.sub(r"\b(color|colour)\b", " ", simplificar(nombre)))):
             return None
         base = PREFIJO_REGION.sub("", n.consola)
         buscar = self.consolas.get(base)

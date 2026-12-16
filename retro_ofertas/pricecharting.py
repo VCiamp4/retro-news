@@ -85,20 +85,56 @@ def parsear_resultados(html: str) -> list[Referencia]:
     return refs
 
 
+ROMANOS = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8",
+           "ix": "9", "x": "10", "xi": "11", "xii": "12", "xiii": "13", "zero": "0"}
+
+# Palabras que pueden sobrar de un lado sin que sea otro juego.
+RELLENO = {
+    "the", "of", "a", "and", "legend", "zelda", "edition", "version", "game", "year", "goty", "greatest", "hits",
+    "platinum", "player", "players", "s", "choice", "essentials", "favoritos", "favorites", "collection", "hd",
+    "remaster", "remastered", "remasterizado", "complete", "gh", "for", "nintendo", "3ds", "ds", "ps1", "ps2",
+    "ps3", "ps4", "ps5", "psp", "wii", "switch", "snes", "n64", "gamecube", "selects",
+}
+# Palabras que, si están de un solo lado, casi seguro indican otro juego o versión.
+DISTINTIVAS = {
+    "super", "new", "neo", "ultra", "deluxe", "plus", "turbo", "championship", "hyper", "mega", "advance",
+    "remake", "reload", "royal", "golden", "portable", "scramble", "strikers", "origins", "returns",
+}
+# Variantes de PriceCharting que no son el juego que se vende en una tienda.
+NO_COMPARABLES = re.compile(r"\b(demo|not for resale|prototype|kiosk|trade demo|preview)\b", re.I)
+
+
+def _numeros(palabras: set[str]) -> set[str]:
+    """Números de la saga ("2", "ii", "zero" -> "0"), para no confundir secuelas."""
+    return {ROMANOS.get(w, w) for w in palabras if w.isdigit() or w in ROMANOS}
+
+
 def similitud(a: str, b: str) -> float:
+    """a = título de la tienda, b = nombre en PriceCharting."""
     a, b = simplificar(a), simplificar(b)
     if not a or not b:
         return 0.0
-    ratio = SequenceMatcher(None, a, b).ratio()
-    # Bonus si todas las palabras de uno están en el otro ("zelda ocarina of time" vs "...: ocarina of time").
     pa, pb = set(a.split()), set(b.split())
+    # Secuelas: todo número de PriceCharting tiene que estar en la tienda (RE 2 no es RE 4, Wario Land no es II).
+    if not _numeros(pb) <= _numeros(pa):
+        return 0.0
+    numeros = {w for w in pa | pb if w.isdigit() or w in ROMANOS}
+    sobran_pc = pb - pa - RELLENO - numeros
+    sobran_tienda = pa - pb - RELLENO - numeros
+    # "Super Street Fighter II" no es "Street Fighter II"; "Persona 5" no es "Persona 5 Scramble".
+    if (sobran_pc | sobran_tienda) & DISTINTIVAS:
+        return 0.0
+    ratio = SequenceMatcher(None, a, b).ratio()
+    # Bonus si todas las palabras de uno están en el otro ("zelda ocarina of time" vs "...: ocarina of time"),
+    # pero solo si lo que le sobra a PriceCharting es relleno: si no, suele ser un spin-off ("... Rift Apart").
     chico, grande = sorted((pa, pb), key=len)
-    if len(chico) >= 2 and chico <= grande and len(chico) / len(grande) >= 0.6:
+    if len(chico) >= 2 and chico <= grande and len(chico) / len(grande) >= 0.6 and not sobran_pc:
         return max(ratio, 0.9)
     return ratio
 
 
 def elegir(n: Normalizado, candidatos: list[Referencia], min_similitud: float, exacto: bool = False) -> Referencia | None:
+    candidatos = [c for c in candidatos if not NO_COMPARABLES.search(c.nombre)]
     if n.consola:
         candidatos = [c for c in candidatos if simplificar(c.consola) == simplificar(n.consola)]
     else:
@@ -118,6 +154,11 @@ def elegir(n: Normalizado, candidatos: list[Referencia], min_similitud: float, e
     if mejor and puntaje >= min_similitud:
         return mejor
     return None
+
+
+def sigue_valida(n: Normalizado, ref: Referencia, min_similitud: float = 0.8) -> bool:
+    """Para referencias guardadas en caché con reglas viejas: ¿las reglas actuales la aceptarían?"""
+    return elegir(n, [ref], min_similitud) is ref
 
 
 class PriceCharting:

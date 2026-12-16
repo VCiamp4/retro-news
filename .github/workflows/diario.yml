@@ -39,6 +39,14 @@ jobs:
           key: ofertas-db-${{ github.run_id }}
           restore-keys: ofertas-db-
 
+      # Precio internacional para los juegos del alcance que no están en la lista, de a 300 por corrida.
+      # Si PriceCharting falla no frena el resto.
+      - name: Completar precios de PriceCharting
+        if: ${{ !inputs.tienda }}
+        continue-on-error: true
+        timeout-minutes: 45
+        run: python -m retro_ofertas --completar
+
       - run: >-
           python -m retro_ofertas
           ${{ inputs.sin_enviar && '--sin-enviar' || '' }}

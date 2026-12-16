@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from .lista import Lista
 from .normalizar import normalizar
-from .pricecharting import PriceCharting, Referencia
+from .pricecharting import PriceCharting, Referencia, sigue_valida
 from .servicios import BaseDatos, Telegram, cotizacion
 from .tiendas import Producto, scrapear, sesion, texto_ficha_tiendanube
 
@@ -55,7 +55,13 @@ def num(x: float, dec: int = 0) -> str:
     return f"{x:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85, puesto: int | None = None) -> str:
+def costo_importar_ars(ref_usd: float, dolar: float, importacion: dict) -> float:
+    """Traerlo de afuera: (precio PriceCharting + envío) × IVA, al dólar del config."""
+    return (ref_usd + float(importacion.get("envio_usd", 20))) * (1 + float(importacion.get("iva", 0.21))) * dolar
+
+
+def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85, puesto: int | None = None,
+            importacion: dict | None = None) -> str:
     e = html.escape
     icono = "🕹️" if o.es_consola else "🎮"
     return (
@@ -66,6 +72,8 @@ def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85, puesto
         + (f"💸 {o.descuento:.0%} por debajo" if o.descuento >= 0.005 else
            f"↗️ {-o.descuento:.0%} por encima" if o.descuento <= -0.005 else "⚖️ igual")
         + f" de PriceCharting (dólar {tipo} ${num(dolar)})\n"
+        + (f"✈️ Traerlo saldría ≈ ${num(costo_importar_ars(o.ref_usd, dolar, importacion))} (con envío e IVA)\n"
+           if importacion else "")
         + ("⚠️ Precio muy bajo: revisá que no sea repro, solo manual o un error\n"
            if o.descuento >= float(sospechoso) else "")
         + f'<a href="{e(o.producto.url)}">Ver en la tienda</a> · <a href="{e(o.ref.url)}">Ver en PriceCharting</a>'
@@ -89,7 +97,8 @@ def leer_ficha(db: BaseDatos, s, url: str, pausa: float) -> str:
     return texto
 
 
-def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int) -> list[str]:
+def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int,
+            importacion: dict | None = None) -> list[str]:
     """Arma el mensaje diario (partido en trozos de menos de 4.000 caracteres, el límite de Telegram)."""
     if not ofertas:
         return []
@@ -101,7 +110,7 @@ def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int) -> l
                   f"Dólar {tipo} ${num(dolar)} · 🆕 = no estaba en el resumen anterior")
     trozos, actual = [], encabezado
     for i, o in enumerate(mejores, 1):
-        bloque = mensaje(o, dolar, tipo, puesto=i)
+        bloque = mensaje(o, dolar, tipo, puesto=i, importacion=importacion)
         if len(actual) + len(bloque) + 2 > 4000:
             trozos.append(actual)
             actual = bloque
@@ -193,9 +202,12 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
                     continue
                 if Lista.es_consola(p.nombre, p.pista_consola):
                     es_consola = True
-                    n = lista.busqueda_consola(n)
+                    n = lista.busqueda_consola(n, p.nombre)
                 elif not lista.juego_conocido(n.titulo):
-                    n = None
+                    # Fuera de la lista: solo si ya tiene precio buscado por --completar (no se consulta acá).
+                    hay, ref = db.cache_get(f"{n.titulo}|{n.consola}|", float(pc_cfg.get("completar_cache_dias", 14)))
+                    if not (hay and ref and sigue_valida(n, ref)):
+                        continue
                 if n is None:
                     continue
             clave = f"{n.titulo}|{n.consola}|{'exacto' if es_consola else ''}"
@@ -229,7 +241,7 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
     if not resumir:
         return []
     max_items = len(ofertas) if not enviar else int(ofer_cfg.get("max_por_resumen", 15))
-    trozos = resumen(ofertas, dolar, tipo, max_items)
+    trozos = resumen(ofertas, dolar, tipo, max_items, cfg.get("importacion"))
     if enviar:
         db.kv_set("ultimo_resumen", str(time.time()))
         for t in trozos:
@@ -254,6 +266,8 @@ def main(argv=None):
     ap.add_argument("--forzar", action="store_true", help="Mandar el resumen aunque no hayan pasado los días configurados")
     ap.add_argument("--exportar", metavar="ARCHIVO", help="Guardar el catálogo en JSON (para el bot de Cloudflare) y salir")
     ap.add_argument("--consultas", action="store_true", help="Responder las consultas que le mandaron al bot y salir")
+    ap.add_argument("--completar", action="store_true",
+                    help="Buscar en PriceCharting juegos del alcance que no están en la lista (de a pocos) y salir")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
@@ -274,8 +288,16 @@ def main(argv=None):
         from .lista import Lista
         lista = Lista.cargar(gen["lista"]) if gen.get("lista") else None
         n = exportar_catalogo(BaseDatos(gen["base_de_datos"]), cotizacion(sesion(), c.get("tipo", "oficial"), c.get("valor_fijo")),
-                              a.exportar, lista)
+                              a.exportar, lista, cfg.get("importacion"))
         log.info("Catálogo exportado: %d productos", n)
+    elif a.completar:
+        from .cobertura import completar_referencias
+        pc_cfg = cfg.get("pricecharting", {})
+        lista = Lista.cargar(gen["lista"]) if gen.get("lista") else None
+        completar_referencias(BaseDatos(gen["base_de_datos"]), PriceCharting(sesion(), float(pc_cfg.get("pausa_segundos", 2.0))),
+                              lista, int(pc_cfg.get("completar_por_corrida", 300)),
+                              float(pc_cfg.get("completar_cache_dias", 14)),
+                              float(cfg.get("ofertas", {}).get("min_similitud", 0.8)))
     elif a.consultas:
         from .consultas import responder_consultas
         responder_consultas(cfg)

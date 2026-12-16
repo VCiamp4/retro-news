@@ -293,3 +293,14 @@ def test_sin_umbral_muestra_por_encima():
                 "loose", 1500, {"min_valor_referencia_usd": 10})
     assert o is not None and "50% por encima" in mensaje(o, 1500, "oficial", puesto=3)
     assert evaluar(o.producto, o.ref, "loose", 1500, {"min_valor_referencia_usd": 10, "umbral_descuento": 0.3}) is None
+
+
+def test_mensaje_traerlo_saldria():
+    from retro_ofertas.__main__ import evaluar, mensaje
+    from retro_ofertas.pricecharting import Referencia
+    from retro_ofertas.tiendas import Producto
+    o = evaluar(Producto("T", "Metroid Prime - GC", "https://x", 90000), Referencia("Metroid Prime", "Gamecube", "u", 40, 60, 200),
+                "loose", 1500, {"min_valor_referencia_usd": 10})
+    # (40 + 20 de envío) × 1,21 × 1500 = 108.900
+    assert "✈️ Traerlo saldría ≈ $108.900 (con envío e IVA)" in mensaje(o, 1500, "oficial", importacion={"envio_usd": 20, "iva": 0.21})
+    assert "Traerlo" not in mensaje(o, 1500, "oficial")

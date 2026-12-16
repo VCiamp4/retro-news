@@ -288,6 +288,14 @@ function completarReferencias(resultados) {
   }
 }
 
+// Cuánto saldría traerlo de afuera: precio internacional + envío, más IVA (hasta US$400 por envío solo se
+// paga IVA). Al dólar oficial, pagando con dólares propios (con tarjeta en pesos se suma la percepción del 30%).
+// Los valores vienen del catálogo (config.toml, sección [importacion]).
+function costoImportar(usdRef, cat) {
+  const imp = cat.importar || { envio_usd: 20, iva: 0.21 };
+  return (usdRef + imp.envio_usd) * (1 + imp.iva) * cat.dolar;
+}
+
 // Semáforo según la diferencia con el precio internacional.
 function semaforo(dif) {
   if (dif === null) return "▫️";
@@ -413,7 +421,14 @@ function respuestaCon(consulta, resultados, cuantos, cat, tipo) {
     const refs = new Map(items.map((r) => r.pc || r.pcInferido).filter(Boolean).map((pc) => [`${pc.n}|${pc.c}`, pc]));
     const lineas = [`<b>${esc(consola)}</b>`];
     const unaRef = refs.size === 1 ? [...refs.values()][0] : null;
-    if (unaRef) lineas.push(`🌎 Afuera${vivo}: ${preciosPC(unaRef)}`);
+    if (unaRef) {
+      lineas.push(`🌎 Afuera${vivo}: ${preciosPC(unaRef)}`);
+      // Traerlo, en el estado del más barato del grupo (sin dato, suelto).
+      const ref = items.map(referencia).find(Boolean);
+      if (ref) {
+        lineas.push(`✈️ Traerlo ${ESTADOS[ref.estado]} saldría ≈ $${num(costoImportar(ref.usd, cat))} (con envío e IVA)`);
+      }
+    }
     for (const r of items) lineas.push(item(r, dolar, marcas.get(r), !unaRef));
     bloques.push(lineas.join("\n"));
   }
