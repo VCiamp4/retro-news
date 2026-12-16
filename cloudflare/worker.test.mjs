@@ -26,6 +26,7 @@ const pedidosPC = [];
 
 async function mandar(texto) {
   const enviados = [];
+  const teclados = [];
   const llamados = [];
   globalThis.fetch = async (url, opts) => {
     url = String(url);
@@ -36,7 +37,11 @@ async function mandar(texto) {
     }
     const metodo = url.split("/").pop();
     llamados.push(metodo);
-    if (metodo === "sendMessage") enviados.push(JSON.parse(opts.body).text);
+    if (metodo === "sendMessage") {
+      const cuerpo = JSON.parse(opts.body);
+      enviados.push(cuerpo.text);
+      teclados.push(cuerpo.reply_markup);
+    }
     return new Response(JSON.stringify({ ok: true }));
   };
   const esperas = [];
@@ -48,23 +53,26 @@ async function mandar(texto) {
   await worker.fetch(req, { WEBHOOK_SECRET: "s", TELEGRAM_BOT_TOKEN: "t" }, { waitUntil: (p) => esperas.push(p) });
   await Promise.all(esperas);
   assert.equal(enviados.length, 1, `un solo mensaje para "${texto}"`);
-  return { txt: enviados[0], llamados };
+  assert.ok(enviados[0].length <= 4096, "entra en un mensaje de Telegram");
+  return { txt: enviados[0], llamados, teclado: teclados[0] };
 }
 
 test("/juego busca solo juegos, del más barato al más caro, y compara con PriceCharting", async () => {
-  const { txt } = await mandar("/juego chrono trigger");
-  assert.match(txt, /🎮 Juego: <b>chrono trigger<\/b>/);
+  const { txt, teclado } = await mandar("/juego chrono trigger");
+  assert.match(txt, /🎮 <b>chrono trigger<\/b>/);
   assert.match(txt, /2 resultados en 2 tiendas/);
   assert.ok(txt.indexOf("Game On Retro") < txt.indexOf("Goraku"));
-  assert.match(txt, /Precio internacional<\/b> \(PriceCharting\): Chrono Trigger · Super Nintendo/);
-  assert.match(txt, /suelto US\$180 · completo US\$400 · sellado US\$1\.900/);
-  assert.match(txt, /🔥 63% abajo del internacional \(completo US\$400\)/); // 150 vs 400 completo
-  assert.match(txt, /🔴 67% arriba del internacional \(suelto US\$180\)/); // sin estado: contra suelto
-  assert.match(txt, /Videojuego SNES<\/a>  ⭐ <b>Mejor compra/);
-  assert.match(txt, /Chrono Trigger<\/a>  👎 <b>Peor compra/);
-  assert.match(txt, /\$150\.000/);
-  assert.match(txt, /Buscar "chrono trigger" en Mercado Libre/);
+  // Agrupado por consola, con el precio internacional una sola vez en el título del grupo.
+  assert.match(txt, /<b>Super Nintendo<\/b>\n🌎 Afuera: suelto US\$180 · completo US\$400 · sellado US\$1\.900/);
+  // Precio y comparación en la primera línea; nombre (sin "- Videojuego SNES"), tienda y estado en la segunda.
+  assert.match(txt, /🔥 <b>\$150\.000<\/b> ≈ US\$150 · 63% más barato  ⭐\n.*>Chrono Trigger<\/a> · Game On Retro · completo/); // 150 vs 400 completo
+  assert.match(txt, /🔴 <b>\$300\.000<\/b> ≈ US\$300 · 67% más caro  👎/); // sin estado: contra suelto
+  assert.doesNotMatch(txt, /Videojuego SNES/);
+  assert.match(txt, /⭐ <b>Mejor compra:<\/b> \$150\.000 en Game On Retro, 63% más barato que afuera \(Chrono Trigger, Super Nintendo\)/);
   assert.match(txt, /hace 3 h/);
+  const [ml, pc] = teclado.inline_keyboard[0];
+  assert.equal(ml.url, "https://listado.mercadolibre.com.ar/chrono-trigger");
+  assert.match(pc.url, /pricecharting\.com\/search-products\?type=prices&q=chrono%20trigger/);
 });
 
 test("/juego con consola encuentra juegos cuyo nombre no la dice", async () => {
@@ -74,17 +82,18 @@ test("/juego con consola encuentra juegos cuyo nombre no la dice", async () => {
   const { txt: todos } = await mandar("/juego n64");
   assert.match(todos, /Majora/);
   assert.match(todos, /japonés/);
-  assert.match(todos, /Sin precio internacional/);
-  assert.doesNotMatch(todos, /Mejor compra/);
+  assert.match(todos, /▫️ <b>\$90\.000/);
+  assert.match(todos, /Todavía no tengo precio internacional/);
+  assert.doesNotMatch(todos, /Mejor compra|⭐|👎/);
 });
 
 test("/consola busca solo consolas, por alias", async () => {
   const { txt } = await mandar("/consola ps2");
-  assert.match(txt, /🕹 Consola/);
+  assert.match(txt, /🕹 <b>ps2<\/b>/);
   assert.match(txt, /Playstation 2 Slim/);
   assert.doesNotMatch(txt, /God of War/);
   const { txt: snes } = await mandar("/consola super nintendo");
-  assert.match(snes, /Consola Nintendo/);
+  assert.match(snes, /go\/snes/);
   assert.doesNotMatch(snes, /Chrono/);
 });
 
@@ -93,6 +102,8 @@ test("sin resultados sugiere el otro comando", async () => {
   assert.match(txt, /No lo encontré/);
   assert.match(txt, /\/consola playstation 2 slim/);
   assert.match(txt, /Mercado Libre/);
+  const { teclado } = await mandar("/juego playstation 2 slim");
+  assert.match(teclado.inline_keyboard[0][0].url, /mercadolibre/);
 });
 
 test("texto sin comando explica cómo buscar y registra los comandos", async () => {
@@ -125,13 +136,12 @@ test("sin precio en el catálogo lo busca en PriceCharting en el momento", async
 </tbody></table>`;
   const { txt } = await mandar("/juego zelda ocarina of time");
   assert.ok(pedidosPC.some((u) => u.includes("q=zelda%20ocarina%20of%20time%20Nintendo%2064")));
-  assert.match(txt, /Precio internacional<\/b> \(PriceCharting, consultado recién\): Zelda Ocarina of Time · Nintendo 64/);
-  assert.match(txt, /suelto US\$40 · completo US\$121 · sellado US\$1\.500/);
+  assert.match(txt, /🌎 Afuera \(PriceCharting, consultado recién\): suelto US\$40 · completo US\$121 · sellado US\$1\.500/);
   // Los dos de Goraku se comparan; el japonés de Akiba no (en PriceCharting es otra ficha).
-  assert.match(txt, /\$52\.000.*\n🔴 30% arriba del internacional \(suelto US\$40\)/);
-  assert.match(txt, /\$75\.000.*\n🔴 \d+% arriba del internacional/);
-  assert.match(txt, /\$80\.000.*\n❔ Sin precio internacional/);
-  assert.match(txt, /⭐ <b>Mejor compra/);
+  assert.match(txt, /🔴 <b>\$52\.000<\/b> ≈ US\$52 · 30% más caro\n/);
+  assert.match(txt, /🔴 <b>\$75\.000<\/b> ≈ US\$75 · \d+% más caro  👎/);
+  assert.match(txt, /▫️ <b>\$80\.000<\/b> ≈ US\$80\n/);
+  assert.doesNotMatch(txt, /Mejor compra/); // ninguno está abajo del internacional
 
   // Si el catálogo ya trae el precio, no consulta PriceCharting.
   pedidosPC.length = 0;
@@ -143,5 +153,28 @@ test("sin precio en el catálogo lo busca en PriceCharting en el momento", async
 <td id="used_price"><span class="price js-price">$41.00</span></td><td id="complete_price"><span class="price js-price">$99.00</span></td><td id="new_price"><span class="price js-price">-</span></td>`;
   assert.match((await mandar("/juego zelda ocarina of time")).txt, /suelto US\$41 · completo US\$99/);
   paginaPC = "error";
-  assert.match((await mandar("/juego zelda ocarina of time")).txt, /Sin precio internacional/);
+  assert.match((await mandar("/juego zelda ocarina of time")).txt, /Todavía no tengo precio internacional/);
+});
+
+test("muchos resultados: agrupa por consola, sugiere cómo achicar y no se pasa del largo de Telegram", async () => {
+  const guardados = CATALOGO.productos;
+  CATALOGO.productos = [
+    ...guardados,
+    ...Array.from({ length: 30 }, (_, i) => ({
+      t: "Retro Family", n: `Mario Party ${i} ${"edición especial ".repeat(20)}- Nintendo 64 N64 NTSC-J Japón (cartucho suelto)`,
+      p: 10000 + i, u: `https://rf/mp${i}`, c: "Nintendo 64", e: "loose", r: "jp",
+    })),
+  ];
+  try {
+    const { txt } = await mandar("/juego mario party");
+    assert.match(txt, /<b>Nintendo 64<\/b>/);
+    assert.match(txt, /…y \d+ más.*<code>\/juego mario party n64<\/code>/);
+    const { txt: corto } = await mandar("/juego n64");
+    // Nombres larguísimos: muestra menos resultados para no pasarse de 4096 caracteres (lo chequea mandar()).
+    assert.match(corto, /Mario Party 0 edición/);
+    assert.doesNotMatch(corto, /Mario Party 9 /);
+    assert.doesNotMatch(corto, /Videojuego|NTSC/);
+  } finally {
+    CATALOGO.productos = guardados;
+  }
 });
