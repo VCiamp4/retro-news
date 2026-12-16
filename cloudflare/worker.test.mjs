@@ -67,6 +67,8 @@ test("/juego busca solo juegos, del más barato al más caro, y compara con Pric
   // Precio y comparación en la primera línea; nombre (sin "- Videojuego SNES"), tienda y estado en la segunda.
   assert.match(txt, /🔥 <b>\$150\.000<\/b> ≈ US\$150 · 63% más barato  ⭐\n.*>Chrono Trigger<\/a> · Game On Retro · completo/); // 150 vs 400 completo
   assert.match(txt, /🔴 <b>\$300\.000<\/b> ≈ US\$300 · 67% más caro  👎/); // sin estado: contra suelto
+  // Cuánto saldría traerlo, en el estado del más barato: (400 + 20 de envío) × 1,21 de IVA × dólar 1000.
+  assert.match(txt, /sellado US\$1\.900\n✈️ Traerlo completo saldría ≈ \$508\.200 \(con envío e IVA\)/);
   assert.doesNotMatch(txt, /Videojuego SNES/);
   assert.match(txt, /⭐ <b>Mejor compra:<\/b> \$150\.000 en Game On Retro, 63% más barato que afuera \(Chrono Trigger, Super Nintendo\)/);
   assert.match(txt, /hace 3 h/);

@@ -29,6 +29,15 @@ de los productos se ignora. Agregá o sacá títulos de esa lista cuando quieras
 `lista = "lista.toml"` del config. PriceCharting se consulta de a uno, cada 2 s, y las siguientes corridas usan la
 caché (`ofertas.sqlite3`), así que son mucho más rápidas.
 
+Además, cada corrida busca el precio de **los demás juegos de las plataformas del alcance** (`plataformas` en
+`lista.toml`), de a 300 por vez (`python -m retro_ofertas --completar`, `completar_por_corrida` en el config),
+los más caros primero. Esos precios duran 14 días; con ellos los juegos fuera de la lista también entran en el top
+y en las respuestas del bot.
+
+**Traerlo saldría**: el bot muestra cuánto costaría importar el juego: (precio de PriceCharting + envío) × IVA, al
+dólar del config (sección `[importacion]`: envío US$20, IVA 21%; hasta US$400 por envío se paga solo IVA). Pagando
+con tarjeta en pesos se suma la percepción del 30%.
+
 ## Avisos por Telegram
 
 1. Hablale a [@BotFather](https://t.me/BotFather), mandá `/newbot` y copiá el token.

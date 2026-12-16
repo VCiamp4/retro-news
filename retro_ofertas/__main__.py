@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from .lista import Lista
 from .normalizar import normalizar
-from .pricecharting import PriceCharting, Referencia
+from .pricecharting import PriceCharting, Referencia, sigue_valida
 from .servicios import BaseDatos, Telegram, cotizacion
 from .tiendas import Producto, scrapear, sesion, texto_ficha_tiendanube
 
@@ -182,9 +182,12 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
                     continue
                 if Lista.es_consola(p.nombre, p.pista_consola):
                     es_consola = True
-                    n = lista.busqueda_consola(n)
+                    n = lista.busqueda_consola(n, p.nombre)
                 elif not lista.juego_conocido(n.titulo):
-                    n = None
+                    # Fuera de la lista: solo si ya tiene precio buscado por --completar (no se consulta acá).
+                    hay, ref = db.cache_get(f"{n.titulo}|{n.consola}|", float(pc_cfg.get("completar_cache_dias", 14)))
+                    if not (hay and ref and sigue_valida(n, ref)):
+                        continue
                 if n is None:
                     continue
             clave = f"{n.titulo}|{n.consola}|{'exacto' if es_consola else ''}"
@@ -233,6 +236,8 @@ def main(argv=None):
     ap.add_argument("--forzar", action="store_true", help="Mandar el resumen aunque no hayan pasado los días configurados")
     ap.add_argument("--exportar", metavar="ARCHIVO", help="Guardar el catálogo en JSON (para el bot de Cloudflare) y salir")
     ap.add_argument("--consultas", action="store_true", help="Responder las consultas que le mandaron al bot y salir")
+    ap.add_argument("--completar", action="store_true",
+                    help="Buscar en PriceCharting juegos del alcance que no están en la lista (de a pocos) y salir")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
@@ -253,8 +258,16 @@ def main(argv=None):
         from .lista import Lista
         lista = Lista.cargar(gen["lista"]) if gen.get("lista") else None
         n = exportar_catalogo(BaseDatos(gen["base_de_datos"]), cotizacion(sesion(), c.get("tipo", "oficial"), c.get("valor_fijo")),
-                              a.exportar, lista)
+                              a.exportar, lista, cfg.get("importacion"))
         log.info("Catálogo exportado: %d productos", n)
+    elif a.completar:
+        from .cobertura import completar_referencias
+        pc_cfg = cfg.get("pricecharting", {})
+        lista = Lista.cargar(gen["lista"]) if gen.get("lista") else None
+        completar_referencias(BaseDatos(gen["base_de_datos"]), PriceCharting(sesion(), float(pc_cfg.get("pausa_segundos", 2.0))),
+                              lista, int(pc_cfg.get("completar_por_corrida", 300)),
+                              float(pc_cfg.get("completar_cache_dias", 14)),
+                              float(cfg.get("ofertas", {}).get("min_similitud", 0.8)))
     elif a.consultas:
         from .consultas import responder_consultas
         responder_consultas(cfg)
