@@ -166,5 +166,7 @@ categorias = [
   "/nintendo/nintendo-3ds/juegos-fisicos-usado", "/nintendo/nintendo-3ds/consolas",
   "/nintendo/nintendo-switch/juegos-fisicos-usados", "/nintendo/game-boy-color/juegos", "/nintendo/game-boy-color/consolas",
 ]
-max_paginas = 30
+# Empretienda carga el resto de cada categoría con un botón "ver más" (JS): leemos solo la primera
+# página, que con el orden por defecto son los 12 ingresos más nuevos de cada categoría.
+max_paginas = 1
 excluir = ["joystick", "control", "chipeada", "chipeo", "digital"]
