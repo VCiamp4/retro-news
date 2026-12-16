@@ -1,8 +1,8 @@
-name: Ofertas retro (resumen cada 4 días)
+name: Ofertas retro (top 10 cada 2 días)
 
 on:
   schedule:
-    - cron: "0 0 * * *"   # todos los días 00:00 UTC = 21:00 en Argentina. Lee las tiendas; el resumen sale cada 4 días.
+    - cron: "0 0 * * *"   # todos los días 00:00 UTC = 21:00 en Argentina. Lee las tiendas; el top 10 sale cada 2 días.
   workflow_dispatch:       # botón para correrlo a mano (manda el resumen en el momento)
     inputs:
       sin_enviar:
@@ -38,6 +38,14 @@ jobs:
           path: ofertas.sqlite3
           key: ofertas-db-${{ github.run_id }}
           restore-keys: ofertas-db-
+
+      # Precio internacional para los juegos del alcance que no están en la lista, de a 300 por corrida.
+      # Si PriceCharting falla no frena el resto.
+      - name: Completar precios de PriceCharting
+        if: ${{ !inputs.tienda }}
+        continue-on-error: true
+        timeout-minutes: 45
+        run: python -m retro_ofertas --completar
 
       - run: >-
           python -m retro_ofertas

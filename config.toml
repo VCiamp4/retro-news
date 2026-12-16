@@ -2,14 +2,19 @@
 # Los secretos (token de Telegram, token de PriceCharting) van en variables de entorno, no acá.
 
 [ofertas]
-# Es oferta si el precio en la tienda (en USD) está al menos este % por debajo del de PriceCharting.
-umbral_descuento = 0.30
+# El top se ordena por relación precio de tienda / PriceCharting (los más baratos en proporción, arriba).
+# Sin umbral: en Argentina casi todo está por encima de PriceCharting (mediana ~2,3x, 16/12/2026), así que
+# exigir "X% por debajo" dejaba el top casi vacío. Si querés exigir un mínimo, descomentá (0.30 = 30% abajo).
+# umbral_descuento = 0.30
 # Ignorar juegos cuyo valor en PriceCharting sea menor a esto (USD), para no avisar de juegos de 3 dólares.
 min_valor_referencia_usd = 10
 # Qué tan parecido tiene que ser el nombre para aceptar el match con PriceCharting (0 a 1).
 min_similitud = 0.80
-# Cuántas ofertas mandar como máximo en el resumen diario (las de mayor descuento).
-max_por_resumen = 15
+# Cuántas ofertas manda el resumen: top 10 de mayor descuento, consolas y juegos mezclados.
+max_por_resumen = 10
+# true: el top incluye también ofertas que ya salieron en resúmenes anteriores (sin la marca 🆕),
+# así siempre muestra los mejores precios del momento. false: solo ofertas nunca avisadas.
+repetir_avisadas = true
 
 [cambio]
 # "oficial", "blue", "tarjeta", "mep" o "fijo". Se consulta en dolarapi.com (valor de venta).
@@ -17,22 +22,35 @@ tipo = "oficial"
 # Se usa si tipo = "fijo" o si la consulta a dolarapi falla.
 valor_fijo = 1450
 
+[importacion]
+# "Traerlo saldría": precio de PriceCharting + envío, más IVA, al dólar de [cambio].
+# Hasta US$400 por envío se paga solo IVA (Decreto 604/2026, 5 envíos por año). Pagando con tarjeta en
+# pesos se suma la percepción del 30%; con dólares propios no.
+envio_usd = 20
+iva = 0.21
+
 [pricecharting]
 # Segundos de espera entre consultas a PriceCharting (sé amable con el sitio).
 pausa_segundos = 2.0
 # Cuántos días guardar en caché el precio de un juego antes de volver a consultarlo.
-cache_dias = 3
+# 7 días: el top analiza todo el catálogo cada 2 días y así se consulta mucho menos a PriceCharting.
+cache_dias = 7
+# Además de la lista, se busca el precio de los demás juegos de las plataformas del alcance, de a
+# esta cantidad por corrida (los que todavía no tienen precio o lo tienen viejo, más caros primero).
+completar_por_corrida = 300
+# Esos precios se renuevan cada tantos días.
+completar_cache_dias = 14
 
 [general]
 pausa_entre_paginas = 1.0
 base_de_datos = "ofertas.sqlite3"
 # Solo se analizan los juegos y consolas de este archivo. Borrá la línea para analizar todo.
 lista = "lista.toml"
-# Solo analizar productos nuevos (o que bajaron de precio) desde la corrida anterior.
-# La primera corrida de cada tienda analiza todo y manda un resumen inicial.
-solo_novedades = true
-# Cada cuántos días se manda el resumen de ofertas (la tarea corre todos los días a las 21 hs).
-cada_dias = 4
+# true: solo analizar productos nuevos (o que bajaron de precio) desde la corrida anterior.
+# false: el día del resumen se analiza todo el catálogo (necesario para armar el top 10 del momento).
+solo_novedades = false
+# Cada cuántos días se manda el resumen (top 10) por Telegram. La tarea corre todos los días.
+cada_dias = 2
 # Los días sin resumen igual se relee el catálogo de las tiendas, para que las consultas al bot tengan precios del día.
 actualizar_catalogo_diario = true
 # Mandar un mensaje aunque no haya ofertas ese día.
@@ -164,7 +182,7 @@ categorias = [
   "/nintendo/wii-u/juegos-fisicos", "/nintendo/wii-u/consolas",
   "/nintendo/nintendo-ds/juegos-fisicos", "/nintendo/nintendo-ds/consolas",
   "/nintendo/nintendo-3ds/juegos-fisicos-usado", "/nintendo/nintendo-3ds/consolas",
-  "/nintendo/nintendo-switch/juegos-fisicos-usados", "/nintendo/game-boy-color/juegos", "/nintendo/game-boy-color/consolas",
+  "/nintendo/nintendo-switch/juegos-fisicos-usados",
 ]
 # Empretienda carga el resto de cada categoría con un botón "ver más" (JS): leemos solo la primera
 # página, que con el orden por defecto son los 12 ingresos más nuevos de cada categoría.

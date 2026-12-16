@@ -15,26 +15,29 @@ import time
 
 from .lista import PREFIJO_REGION, Lista
 from .normalizar import _menciona_estado, detectar_region, normalizar
+from .pricecharting import sigue_valida
 from .servicios import BaseDatos
 
 
 def _referencia(db: BaseDatos, nombre: str, n, es_consola: bool, lista: Lista | None):
-    claves = []
-    if es_consola and lista:
-        nc = lista.busqueda_consola(n)
-        if nc:
-            claves.append(f"{nc.titulo}|{nc.consola}|exacto")
-    claves.append(f"{n.titulo}|{n.consola}|")
+    if es_consola:
+        # Consolas: solo el modelo base de la lista (las variantes y modificadas no se comparan).
+        nc = lista.busqueda_consola(n, nombre) if lista else None
+        if not nc:
+            return None
+        hay, ref = db.cache_get(f"{nc.titulo}|{nc.consola}|exacto", 30)
+        return ref if hay else None
     viejo = normalizar(nombre)  # el análisis diario a veces no tiene la categoría
-    claves += [f"{viejo.titulo}|{viejo.consola}|", f"{viejo.titulo}|{viejo.consola}|exacto"]
-    for clave in dict.fromkeys(claves):
-        hay, ref = db.cache_get(clave, 30)
-        if hay and ref:
+    for m in (n, viejo):
+        hay, ref = db.cache_get(f"{m.titulo}|{m.consola}|", 30)
+        # La caché puede tener matches hechos con reglas anteriores: se revalidan con las actuales.
+        if hay and ref and sigue_valida(m, ref):
             return ref
     return None
 
 
-def exportar_catalogo(db: BaseDatos, dolar: float, ruta: str, lista: Lista | None = None) -> int:
+def exportar_catalogo(db: BaseDatos, dolar: float, ruta: str, lista: Lista | None = None,
+                      importacion: dict | None = None) -> int:
     productos = []
     for tienda, nombre, precio, url, pista in db.catalogo_con_pista():
         ficha = db.kv_get(f"ficha|{url}", 30) or ""
@@ -55,6 +58,8 @@ def exportar_catalogo(db: BaseDatos, dolar: float, ruta: str, lista: Lista | Non
             item["pc"] = {"n": ref.nombre, "c": ref.consola, "l": ref.loose, "cib": ref.cib, "new": ref.new}
         productos.append(item)
     datos = {"generado": int(time.time()), "dolar": dolar, "productos": productos}
+    if importacion:  # para que el bot calcule "traerlo saldría"
+        datos["importar"] = {"envio_usd": float(importacion.get("envio_usd", 20)), "iva": float(importacion.get("iva", 0.21))}
     with open(ruta, "w", encoding="utf-8") as f:
         json.dump(datos, f, ensure_ascii=False, separators=(",", ":"))
     return len(productos)

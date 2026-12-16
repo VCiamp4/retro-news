@@ -5,7 +5,7 @@ responde en qué tiendas está y a cuánto, más el precio de referencia de Pric
 (ver [`cloudflare/README.md`](cloudflare/README.md)). `python -m retro_ofertas --consultas` queda como alternativa sin Cloudflare.
 Las consultas usan el catálogo que se lee todos los días a las 21 hs.
 
-Recorre tiendas argentinas de juegos retro (Retro Family, Game On Retro, Goraku, Akiba, Museum Games, Videogamers_), busca cada juego en
+Recorre tiendas argentinas de juegos retro (Retro Family, Game On Retro, Goraku, Akiba, Museum Games, Videogamers_, Evergames, Coolgames, Game Center, Game City, Soy Gamer), busca cada juego en
 PriceCharting, pasa el precio de ARS a USD con el dólar oficial y avisa por Telegram los que estén bastante
 por debajo del valor de referencia. No repite avisos: un mismo producto solo vuelve a avisar si baja de precio.
 
@@ -28,6 +28,15 @@ Solo se analizan los **juegos conocidos y consolas de `lista.toml`** (unos 170 j
 de los productos se ignora. Agregá o sacá títulos de esa lista cuando quieras. Para analizar todo, borrá la línea
 `lista = "lista.toml"` del config. PriceCharting se consulta de a uno, cada 2 s, y las siguientes corridas usan la
 caché (`ofertas.sqlite3`), así que son mucho más rápidas.
+
+Además, cada corrida busca el precio de **los demás juegos de las plataformas del alcance** (`plataformas` en
+`lista.toml`), de a 300 por vez (`python -m retro_ofertas --completar`, `completar_por_corrida` en el config),
+los más caros primero. Esos precios duran 14 días; con ellos los juegos fuera de la lista también entran en el top
+y en las respuestas del bot.
+
+**Traerlo saldría**: el bot muestra cuánto costaría importar el juego: (precio de PriceCharting + envío) × IVA, al
+dólar del config (sección `[importacion]`: envío US$20, IVA 21%; hasta US$400 por envío se paga solo IVA). Pagando
+con tarjeta en pesos se suma la percepción del 30%.
 
 ## Avisos por Telegram
 
@@ -66,12 +75,13 @@ La primera corrida de cada tienda analiza todo el catálogo y manda un resumen i
 
 | Opción | Qué hace | Valor inicial |
 |---|---|---|
-| `ofertas.umbral_descuento` | Cuánto más barato que PriceCharting tiene que estar | `0.30` (30%) |
+| `ofertas.umbral_descuento` | Mínimo % por debajo de PriceCharting para entrar al top (opcional; sin él, el top ordena por mejor relación aunque esté por encima) | sin umbral |
 | `ofertas.min_valor_referencia_usd` | Ignora juegos que valen menos que esto | `10` |
-| `ofertas.max_por_resumen` | Máximo de ofertas en el mensaje diario | `15` |
-| `general.cada_dias` | Cada cuántos días se manda el resumen | `4` |
+| `ofertas.max_por_resumen` | Tamaño del top (consolas y juegos mezclados, por mayor descuento) | `10` |
+| `ofertas.repetir_avisadas` | Si el top puede repetir ofertas ya avisadas (sin 🆕) | `true` |
+| `general.cada_dias` | Cada cuántos días se manda el top | `2` |
 | `general.actualizar_catalogo_diario` | Releer las tiendas todos los días (para las consultas) | `true` |
-| `general.solo_novedades` | Analizar solo lo nuevo o lo que bajó de precio | `true` |
+| `general.solo_novedades` | Analizar solo lo nuevo o lo que bajó de precio (con `false` el top mira todo el catálogo) | `false` |
 | `ofertas.min_similitud` | Qué tan parecido tiene que ser el nombre para aceptar el match | `0.80` |
 | `cambio.tipo` | `oficial`, `blue`, `tarjeta`, `mep` o `fijo` (de dolarapi.com, valor venta) | `oficial` |
 | `cambio.valor_fijo` | Se usa si `tipo = "fijo"` o si dolarapi no responde | `1450` |

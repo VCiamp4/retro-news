@@ -17,7 +17,7 @@ const CATALOGO_API_URL_DEFAULT =
 const MAX_RESULTADOS = 10;
 
 const AYUDA =
-  "🎮 <b>Retro news</b>: buscá en Goraku, Game On, Retro Family y Akiba.\n\n" +
+  "🎮 <b>Retro news</b>: buscá en Goraku, Game On, Retro Family, Akiba, Museum Games y Videogamers_.\n\n" +
   "<b>Para buscar un juego</b>\n" +
   "/juego y el nombre. Podés sumar la consola para achicar:\n" +
   "• <code>/juego chrono trigger</code>\n" +
@@ -26,8 +26,8 @@ const AYUDA =
   "/consola y el nombre:\n" +
   "• <code>/consola ps2</code>\n" +
   "• <code>/consola game boy color</code>\n\n" +
-  "Te muestro precio en cada tienda (del más barato al más caro), el estado si la tienda lo aclara, " +
-  "cuánto vale en PriceCharting y un link para buscarlo en Mercado Libre.\n\n" +
+  "Te muestro el precio en cada tienda (del más barato al más caro, agrupado por consola), " +
+  "si está más barato o más caro que afuera (PriceCharting) y botones para buscarlo en Mercado Libre.\n\n" +
   "/id te dice tu número de chat.";
 
 // Comandos que Telegram muestra en el menú del bot (botón "/" al lado del teclado).
@@ -105,7 +105,7 @@ async function responder(update, env) {
   const resultados = buscar(resto, cat.productos, tipo).map((r) => ({ ...r }));
   completarReferencias(resultados);
   await completarConPriceCharting(resto, resultados, tipo);
-  return enviar(env, chat, armarRespuesta(resto, resultados, cat, tipo));
+  return enviar(env, chat, armarRespuesta(resto, resultados, cat, tipo), botones(resto));
 }
 
 async function catalogo(env) {
@@ -227,9 +227,22 @@ const REGIONES = { jp: "japonés", pal: "PAL" };
 
 // Mercado Libre no deja leer sus publicaciones desde servidores (la API de búsqueda está cerrada y la web
 // bloquea a GitHub/Cloudflare), así que en vez de precios damos el link a la búsqueda ya armada.
-function linkMercadoLibre(consulta) {
+function urlMercadoLibre(consulta) {
   const slug = simplificar(consulta).replace(/ /g, "-");
-  return `🛒 <a href="https://listado.mercadolibre.com.ar/${encodeURIComponent(slug)}">Buscar "${esc(consulta)}" en Mercado Libre</a>`;
+  return `https://listado.mercadolibre.com.ar/${encodeURIComponent(slug)}`;
+}
+
+const urlPriceCharting = (consulta) =>
+  `https://www.pricecharting.com/search-products?type=prices&q=${encodeURIComponent(consulta)}`;
+
+// Botones debajo del mensaje (en el celular se tocan más fácil que un link en el texto).
+function botones(consulta) {
+  return {
+    inline_keyboard: [[
+      { text: "🛒 Mercado Libre", url: urlMercadoLibre(consulta) },
+      { text: "🌎 PriceCharting", url: urlPriceCharting(consulta) },
+    ]],
+  };
 }
 
 function preciosPC(pc) {
@@ -275,82 +288,168 @@ function completarReferencias(resultados) {
   }
 }
 
-function comparacion(r, dolar) {
-  const ref = referencia(r);
-  if (!ref) return "❔ Sin precio internacional para comparar";
-  const dif = diferencia(r, dolar);
-  const pct = Math.round(Math.abs(dif) * 100);
-  const base = `internacional (${ESTADOS[ref.estado]} ${usd(ref.usd)})`;
-  if (dif >= 0.3) return `🔥 ${pct}% abajo del ${base}`;
-  if (dif >= 0.05) return `🟢 ${pct}% abajo del ${base}`;
-  if (dif > -0.05) return `⚪ Igual al ${base}`;
-  if (dif > -0.3) return `🟠 ${pct}% arriba del ${base}`;
-  return `🔴 ${pct}% arriba del ${base}`;
+// Cuánto saldría traerlo de afuera: precio internacional + envío, más IVA (hasta US$400 por envío solo se
+// paga IVA). Al dólar oficial, pagando con dólares propios (con tarjeta en pesos se suma la percepción del 30%).
+// Los valores vienen del catálogo (config.toml, sección [importacion]).
+function costoImportar(usdRef, cat) {
+  const imp = cat.importar || { envio_usd: 20, iva: 0.21 };
+  return (usdRef + imp.envio_usd) * (1 + imp.iva) * cat.dolar;
 }
 
-function item(r, i, dolar, marca) {
-  const detalles = [r.t, r.c, ESTADOS[r.e], REGIONES[r.r]].filter(Boolean).map(esc).join(" · ");
-  const lineas = [
-    `<b>${i}.</b> <a href="${esc(r.u)}">${esc(r.n)}</a>${marca ? `  ${marca}` : ""}`,
-    `🏪 ${detalles}`,
-    `💰 <b>$${num(r.p)}</b>  (≈ ${usd(r.p / dolar)})`,
-    comparacion(r, dolar),
-  ];
-  return lineas.join("\n");
+// Semáforo según la diferencia con el precio internacional.
+function semaforo(dif) {
+  if (dif === null) return "▫️";
+  if (dif >= 0.3) return "🔥";
+  if (dif >= 0.05) return "🟢";
+  if (dif > -0.05) return "⚪";
+  if (dif > -0.3) return "🟠";
+  return "🔴";
 }
+
+function textoDiferencia(dif) {
+  const pct = Math.round(Math.abs(dif) * 100);
+  if (dif >= 0.05) return `${pct}% más barato`;
+  if (dif > -0.05) return "igual que afuera";
+  return `${pct}% más caro`;
+}
+
+// Las tiendas repiten en el nombre lo que ya mostramos aparte (consola, región, estado):
+// "Zelda - Videojuego GB", "Bomberman Hero - Nintendo 64 N64 NTSC-J Japón (cartucho suelto)".
+const SUFIJO_REDUNDANTE = /\b(videojuego|juego|consola|ntsc|pal|cib|cartucho|jap[oó]n|usado|nuevo|sellado)\b/i;
+function nombreCorto(n) {
+  let nombre = n.trim();
+  const i = nombre.lastIndexOf(" - ");
+  if (i > 0) {
+    const sufijo = nombre.slice(i + 3);
+    if (SUFIJO_REDUNDANTE.test(sufijo) || detectarConsola(simplificar(sufijo))[0]) nombre = nombre.slice(0, i);
+  }
+  return nombre.replace(/\s*\((usado|nuevo|jap|japon|japonés)\)\s*$/i, "").trim() || n;
+}
+
+// Dos líneas por resultado: precio y comparación arriba (lo que se mira primero), qué es y dónde abajo.
+// conRef: si el precio internacional no está en el título del grupo, se aclara contra qué se compara.
+function item(r, dolar, marca, conRef) {
+  const dif = diferencia(r, dolar);
+  let linea1 = `${semaforo(dif)} <b>$${num(r.p)}</b> ≈ ${usd(r.p / dolar)}`;
+  if (dif !== null) {
+    const ref = referencia(r);
+    linea1 += ` · ${textoDiferencia(dif)}`;
+    if (conRef) linea1 += ` (afuera ${ESTADOS[ref.estado]} ${usd(ref.usd)})`;
+  }
+  if (marca) linea1 += `  ${marca}`;
+  const detalles = [r.t, ESTADOS[r.e], REGIONES[r.r]].filter(Boolean).map(esc).join(" · ");
+  return `${linea1}\n    <a href="${esc(r.u)}">${esc(nombreCorto(r.n))}</a> · ${detalles}`;
+}
+
+// Alias corto de cada consola, para sugerir cómo achicar la búsqueda ("/juego zelda n64").
+const ALIAS_CORTO = {};
+for (const [alias, c] of Object.entries(CONSOLAS)) {
+  if (!ALIAS_CORTO[c] || alias.length < ALIAS_CORTO[c].length) ALIAS_CORTO[c] = alias;
+}
+
+const LIMITE_TELEGRAM = 4000; // Telegram corta en 4096 caracteres (dejamos margen).
 
 function armarRespuesta(consulta, resultados, cat, tipo = "todo") {
-  const que = { juego: "🎮 Juego", consola: "🕹 Consola", todo: "🔍 Búsqueda" }[tipo];
+  const que = { juego: "🎮", consola: "🕹", todo: "🔍" }[tipo];
   if (!resultados.length) {
     const otro = tipo === "juego" ? "consola" : tipo === "consola" ? "juego" : null;
     const hayOtro = otro && buscar(consulta, cat.productos, otro).length;
     return (
-      `${que}: <b>${esc(consulta)}</b>\n\n😕 No lo encontré en ninguna tienda.\n` +
-      (hayOtro ? `Sí hay resultados con <code>/${otro} ${esc(consulta)}</code>\n` : "") +
-      "Probá con menos palabras (por ejemplo solo <i>ocarina</i>).\n\n" +
-      linkMercadoLibre(consulta)
+      `${que} <b>${esc(consulta)}</b>\n\n😕 No lo encontré en ninguna tienda.\n` +
+      (hayOtro ? `👉 Sí hay resultados con <code>/${otro} ${esc(consulta)}</code>\n` : "") +
+      "Probá con menos palabras (por ejemplo solo <i>ocarina</i>), o buscalo en Mercado Libre con el botón de abajo."
     );
   }
   resultados = resultados.map((r) => ({ ...r }));
   completarReferencias(resultados);
-  const mostrados = resultados.slice(0, MAX_RESULTADOS);
+  // Telegram corta en 4096 caracteres: si no entra, mostramos menos resultados.
+  for (let n = MAX_RESULTADOS; n > 1; n--) {
+    const txt = respuestaCon(consulta, resultados, n, cat, tipo);
+    if (txt.length <= LIMITE_TELEGRAM) return txt;
+  }
+  return respuestaCon(consulta, resultados, 1, cat, tipo).slice(0, LIMITE_TELEGRAM);
+}
+
+function respuestaCon(consulta, resultados, cuantos, cat, tipo) {
+  const que = { juego: "🎮", consola: "🕹", todo: "🔍" }[tipo];
+  const comando = { juego: "/juego", consola: "/consola", todo: "/buscar" }[tipo];
+  const mostrados = resultados.slice(0, cuantos);
+  const dolar = cat.dolar;
 
   const tiendas = new Set(resultados.map((r) => r.t)).size;
-  const lineas = [
-    `${que}: <b>${esc(consulta)}</b>`,
-    `${resultados.length} resultado${resultados.length === 1 ? "" : "s"} en ${tiendas} tienda${tiendas === 1 ? "" : "s"}, del más barato al más caro`,
+  const cabecera = [
+    `${que} <b>${esc(consulta)}</b>`,
+    `${resultados.length} resultado${resultados.length === 1 ? "" : "s"} en ${tiendas} tienda${tiendas === 1 ? "" : "s"}` +
+      (resultados.length > 1 ? ", del más barato al más caro" : ""),
   ];
 
-  // Precio internacional arriba: si todos son el mismo producto en PriceCharting, sus precios una sola vez.
-  const refs = new Map(mostrados.map((r) => r.pc || r.pcInferido).filter(Boolean).map((pc) => [`${pc.n}|${pc.c}`, pc]));
-  if (refs.size === 1) {
-    const pc = [...refs.values()][0];
-    const vivo = mostrados.some((r) => r.pcEnVivo) ? ", consultado recién" : "";
-    lineas.push("", `🌎 <b>Precio internacional</b> (PriceCharting${vivo}): ${esc(pc.n)} · ${esc(pc.c)}`, preciosPC(pc));
-  } else if (refs.size > 1) {
-    lineas.push("", "🌎 Cada resultado se compara con su precio internacional (PriceCharting).");
-  } else {
-    lineas.push("", "🌎 No tengo precio internacional (PriceCharting) para estos productos todavía.");
-  }
-
-  // Dónde conviene y dónde no: el que más abajo está del internacional y el que más arriba.
-  const comparados = mostrados.filter((r) => diferencia(r, cat.dolar) !== null);
+  // Mejor compra: la que más abajo está del internacional, solo si de verdad está abajo.
+  // Peor compra: la que más arriba está, solo si de verdad está arriba y hay con qué compararla.
+  const comparados = mostrados.filter((r) => diferencia(r, dolar) !== null);
+  const orden = [...comparados].sort((a, b) => diferencia(b, dolar) - diferencia(a, dolar));
   const marcas = new Map();
-  if (comparados.length >= 2) {
-    const orden = [...comparados].sort((a, b) => diferencia(b, cat.dolar) - diferencia(a, cat.dolar));
-    marcas.set(orden[0], "⭐ <b>Mejor compra</b>");
-    marcas.set(orden[orden.length - 1], "👎 <b>Peor compra</b>");
+  const mejor = orden[0];
+  if (mejor && diferencia(mejor, dolar) >= 0.05) {
+    marcas.set(mejor, "⭐");
+    const pct = Math.round(diferencia(mejor, dolar) * 100);
+    cabecera.push(
+      "",
+      `⭐ <b>Mejor compra:</b> $${num(mejor.p)} en ${esc(mejor.t)}, ${pct}% más barato que afuera` +
+        ` (${esc(nombreCorto(mejor.n))}${consolaDe(mejor) ? `, ${esc(consolaDe(mejor))}` : ""})`,
+    );
+  }
+  const peor = orden[orden.length - 1];
+  if (comparados.length >= 2 && peor !== mejor && diferencia(peor, dolar) <= -0.05) marcas.set(peor, "👎");
+
+  // Agrupar por consola (en el orden del más barato de cada una); cada grupo con su precio internacional
+  // si todos sus resultados se comparan contra la misma ficha de PriceCharting.
+  const grupos = new Map();
+  for (const r of mostrados) {
+    const c = consolaDe(r) || "Otros";
+    if (!grupos.has(c)) grupos.set(c, []);
+    grupos.get(c).push(r);
+  }
+  // Los que no sabemos de qué consola son, al final.
+  if (grupos.has("Otros") && grupos.size > 1) {
+    const otros = grupos.get("Otros");
+    grupos.delete("Otros");
+    grupos.set("Otros", otros);
+  }
+  const vivo = mostrados.some((r) => r.pcEnVivo) ? " (PriceCharting, consultado recién)" : "";
+  const bloques = [];
+  for (const [consola, items] of grupos) {
+    const refs = new Map(items.map((r) => r.pc || r.pcInferido).filter(Boolean).map((pc) => [`${pc.n}|${pc.c}`, pc]));
+    const lineas = [`<b>${esc(consola)}</b>`];
+    const unaRef = refs.size === 1 ? [...refs.values()][0] : null;
+    if (unaRef) {
+      lineas.push(`🌎 Afuera${vivo}: ${preciosPC(unaRef)}`);
+      // Traerlo, en el estado del más barato del grupo (sin dato, suelto).
+      const ref = items.map(referencia).find(Boolean);
+      if (ref) {
+        lineas.push(`✈️ Traerlo ${ESTADOS[ref.estado]} saldría ≈ $${num(costoImportar(ref.usd, cat))} (con envío e IVA)`);
+      }
+    }
+    for (const r of items) lineas.push(item(r, dolar, marcas.get(r), !unaRef));
+    bloques.push(lineas.join("\n"));
   }
 
-  mostrados.forEach((r, i) => lineas.push("", item(r, i + 1, cat.dolar, marcas.get(r))));
-  if (resultados.length > MAX_RESULTADOS) {
-    lineas.push("", `…y ${resultados.length - MAX_RESULTADOS} más. Sumá palabras o la consola para achicar.`);
+  const pie = [];
+  if (resultados.length > cuantos) {
+    const top = consolaPrincipal(resultados) || consolaDe(resultados[0]);
+    const yaTieneConsola = detectarConsola(simplificar(consulta))[0];
+    const ejemplo = top && ALIAS_CORTO[top] && !yaTieneConsola
+      ? `, por ejemplo <code>${comando} ${esc(consulta)} ${ALIAS_CORTO[top]}</code>`
+      : "";
+    pie.push(`…y ${resultados.length - cuantos} más. Sumá palabras o la consola para achicar${ejemplo}.`);
   }
+  if (!comparados.length) pie.push("🌎 Todavía no tengo precio internacional (PriceCharting) para estos.");
   const horas = (Date.now() / 1000 - cat.generado) / 3600;
   const hace = horas < 24 ? `${Math.max(1, Math.round(horas))} h` : `${Math.round(horas / 24)} día(s)`;
-  lineas.push("", linkMercadoLibre(consulta));
-  lineas.push(`<i>Precios de hace ${hace} · dólar oficial $${num(cat.dolar)} · 🔥 30% o más abajo del internacional</i>`);
-  return lineas.join("\n");
+  const leyenda = comparados.length ? "\n🔥 30%+ más barato · 🟢 más barato · ⚪ igual · 🟠🔴 más caro que afuera" +
+    (marcas.size ? " · ⭐ mejor / 👎 peor compra" : "") : "";
+  pie.push(`<i>Precios de hace ${hace} · dólar oficial $${num(dolar)}${leyenda}</i>`);
+
+  return [cabecera.join("\n"), ...bloques, pie.join("\n")].join("\n\n");
 }
 
 // ---------------------------------------------------------------- PriceCharting en el momento
@@ -483,6 +582,8 @@ function tg(env, metodo, cuerpo) {
   });
 }
 
-function enviar(env, chat, texto) {
-  return tg(env, "sendMessage", { chat_id: chat, text: texto, parse_mode: "HTML", disable_web_page_preview: true });
+function enviar(env, chat, texto, teclado) {
+  const cuerpo = { chat_id: chat, text: texto, parse_mode: "HTML", disable_web_page_preview: true };
+  if (teclado) cuerpo.reply_markup = teclado;
+  return tg(env, "sendMessage", cuerpo);
 }

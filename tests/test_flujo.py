@@ -120,15 +120,19 @@ def test_lista(tmp_path):
     from retro_ofertas.lista import Lista
     from retro_ofertas.normalizar import normalizar
     l = Lista.cargar(str(Path(__file__).parents[1] / "lista.toml"))
-    assert l.juego_conocido(normalizar("Chrono Trigger - SNES").titulo)
+    assert l.juego_conocido(normalizar("Super Mario 64 - N64").titulo)
     assert l.juego_conocido(normalizar("Final Fantasy VII Greatest Hits - PS1").titulo)
     assert not l.juego_conocido(normalizar("Bubsy - SNES").titulo)
     assert Lista.es_consola("Consola Super Nintendo completa en caja")
     assert Lista.es_consola("Sega Saturn Japonesa", "Consolas consolas")
-    n = l.busqueda_consola(normalizar("Consola Super Nintendo completa en caja"))
-    assert n.titulo == "super nintendo system" and n.consola == "Super Nintendo" and n.estado == "cib"
+    n = l.busqueda_consola(normalizar("Consola Nintendo 64 completa en caja"))
+    assert n.titulo == "nintendo 64 system" and n.consola == "Nintendo 64" and n.estado == "cib"
     assert l.busqueda_consola(normalizar("Consola Playstation 2 Slim NTSC-J")).consola == "JP Playstation 2"
-    assert l.plataforma_permitida("Super Nintendo") and l.plataforma_permitida("JP Playstation 2")
+    assert l.plataforma_permitida("Nintendo 64") and l.plataforma_permitida("JP Playstation 2")
+    assert l.plataforma_permitida("Playstation") and l.plataforma_permitida("GameBoy Advance")
+    # Alcance 16/12: de N64 y PS1 para arriba.
+    for vieja in ("Super Nintendo", "Super Famicom", "GameBoy", "GameBoy Color", "Virtual Boy"):
+        assert not l.plataforma_permitida(vieja), vieja
     assert not l.plataforma_permitida("NES") and not l.plataforma_permitida("Sega Saturn")
     assert not l.plataforma_permitida(None)
 
@@ -197,7 +201,7 @@ def test_novedades_diarias(tmp_path, monkeypatch):
     }
     # Día 1: primera corrida, analiza todo y manda resumen con Demon's Crest.
     correr(cfg, enviar=True)
-    assert len(enviados) == 1 and "Novedades retro del día" in enviados[0] and "Demon" in enviados[0]
+    assert len(enviados) == 1 and "Top 1 mejores precios" in enviados[0] and "🆕" in enviados[0] and "Demon" in enviados[0]
 
     # Día 2: nada nuevo -> no manda nada y ni siquiera consulta PriceCharting.
     consultas.clear()
@@ -260,3 +264,61 @@ def test_listado_tiendanube_variantes_vacias():
       <span class="js-price-display">$22.000,00</span></div>"""
     ps, _ = parsear_listado_tiendanube(html, "https://coolgames.com.ar/", "Coolgames")
     assert len(ps) == 1 and ps[0].disponible and ps[0].precio_ars == 22000.0
+
+def test_top_repite_avisadas_y_ordena(tmp_path, monkeypatch):
+    """Modo top (config actual): las ofertas ya avisadas vuelven a entrar al top, sin 🆕, ordenadas por descuento."""
+    import requests
+    enviados = []
+
+    def falso_get(self, url, params=None, **kw):
+        if "dolarapi" in url:
+            return Resp(js={"venta": 1000})
+        if "pricecharting" in url:
+            return Resp(leer("pc_busqueda.html") if "demon" in params["q"].lower() else "<html></html>")
+        if params and params.get("page", 1) > 1:
+            return Resp("<html></html>")
+        return Resp(leer("tiendanube_listado.html"))
+
+    monkeypatch.setattr(requests.Session, "get", falso_get)
+    monkeypatch.setattr(requests.Session, "post", lambda self, url, data=None, **k: enviados.append(data["text"]) or Resp())
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "x")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    cfg = {
+        "ofertas": {"umbral_descuento": 0.15, "min_valor_referencia_usd": 10, "min_similitud": 0.8,
+                    "max_por_resumen": 10, "repetir_avisadas": True},
+        "cambio": {"tipo": "oficial"},
+        "pricecharting": {"pausa_segundos": 0},
+        "general": {"pausa_entre_paginas": 0, "base_de_datos": str(tmp_path / "db.sqlite3"),
+                    "solo_novedades": False, "cada_dias": 2},
+        "tiendas": [{"nombre": "T", "url": "https://tienda.test", "categorias": ["/videojuegos/snes/"]}],
+    }
+    correr(cfg, enviar=True)
+    assert len(enviados) == 1 and "<b>1.</b> 🎮" in enviados[0] and "🆕" in enviados[0].split("\n", 2)[2]
+    # Al día siguiente no toca (cada 2 días): no manda nada.
+    correr(cfg, enviar=True)
+    assert len(enviados) == 1
+    # Forzado (o pasados 2 días): la misma oferta vuelve a salir en el top, ya sin 🆕.
+    correr(cfg, enviar=True, forzar=True)
+    assert len(enviados) == 2 and "Demon" in enviados[1] and "🆕" not in enviados[1].split("\n", 2)[2]
+
+
+def test_sin_umbral_muestra_por_encima():
+    from retro_ofertas.__main__ import evaluar, mensaje
+    from retro_ofertas.pricecharting import Referencia
+    from retro_ofertas.tiendas import Producto
+    o = evaluar(Producto("T", "Metroid Prime - GC", "https://x", 90000), Referencia("Metroid Prime", "Gamecube", "u", 40, 60, 200),
+                "loose", 1500, {"min_valor_referencia_usd": 10})
+    assert o is not None and "50% por encima" in mensaje(o, 1500, "oficial", puesto=3)
+    assert evaluar(o.producto, o.ref, "loose", 1500, {"min_valor_referencia_usd": 10, "umbral_descuento": 0.3}) is None
+
+
+def test_mensaje_traerlo_saldria():
+    from retro_ofertas.__main__ import evaluar, mensaje
+    from retro_ofertas.pricecharting import Referencia
+    from retro_ofertas.tiendas import Producto
+    o = evaluar(Producto("T", "Metroid Prime - GC", "https://x", 90000), Referencia("Metroid Prime", "Gamecube", "u", 40, 60, 200),
+                "loose", 1500, {"min_valor_referencia_usd": 10})
+    # (40 + 20 de envío) × 1,21 × 1500 = 108.900
+    assert "✈️ Traerlo saldría ≈ $108.900 (con envío e IVA)" in mensaje(o, 1500, "oficial", importacion={"envio_usd": 20, "iva": 0.21})
+    assert "Traerlo" not in mensaje(o, 1500, "oficial")

@@ -65,7 +65,8 @@ PATRONES_REGION = [
 ]
 
 PATRONES_ESTADO = [
-    (re.compile(r"\b(sellado|nuevo|new|sealed|factory sealed)\b"), "new"),
+    # "new" suelto no: casi siempre es parte del nombre ("New Super Mario Bros", "Yoshi's New Island").
+    (re.compile(r"\b(sellado|nuevo|sealed|factory sealed|brand new)\b"), "new"),
     (re.compile(r"\b(cib|completo|completa|complete|en caja con manual|caja y manual|en su caja|en caja)\b"), "cib"),
     (re.compile(r"\b(loose|suelto|solo cartucho|solo disco|cartucho solo|disco solo)\b"), "loose"),
 ]
@@ -74,7 +75,7 @@ PATRONES_ESTADO = [
 RUIDO = re.compile(
     r"\b(videojuego|video juego|juego|original|cartucho|disco|fisico|usado|impecable|"
     r"excelente estado|buen estado|con caja|sin caja|con manual|sin manual|caja|manual|"
-    r"cib|completo|complete|loose|suelto|sellado|nuevo|new|sealed|"
+    r"cib|completo|complete|loose|suelto|sellado|nuevo|brand new|sealed|"
     r"ntsc[- ]?j|ntsc[- ]?u(?:/?c)?|ntsc|pal|japon|japones|japonesa|japan|jap|usa|europeo|europea|americano|americana)\b"
 )
 
