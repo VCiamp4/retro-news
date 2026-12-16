@@ -283,3 +283,13 @@ def test_top_repite_avisadas_y_ordena(tmp_path, monkeypatch):
     # Forzado (o pasados 2 días): la misma oferta vuelve a salir en el top, ya sin 🆕.
     correr(cfg, enviar=True, forzar=True)
     assert len(enviados) == 2 and "Demon" in enviados[1] and "🆕" not in enviados[1].split("\n", 2)[2]
+
+
+def test_sin_umbral_muestra_por_encima():
+    from retro_ofertas.__main__ import evaluar, mensaje
+    from retro_ofertas.pricecharting import Referencia
+    from retro_ofertas.tiendas import Producto
+    o = evaluar(Producto("T", "Metroid Prime - GC", "https://x", 90000), Referencia("Metroid Prime", "Gamecube", "u", 40, 60, 200),
+                "loose", 1500, {"min_valor_referencia_usd": 10})
+    assert o is not None and "50% por encima" in mensaje(o, 1500, "oficial", puesto=3)
+    assert evaluar(o.producto, o.ref, "loose", 1500, {"min_valor_referencia_usd": 10, "umbral_descuento": 0.3}) is None

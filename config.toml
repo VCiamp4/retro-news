@@ -2,9 +2,10 @@
 # Los secretos (token de Telegram, token de PriceCharting) van en variables de entorno, no acá.
 
 [ofertas]
-# Entra al top si el precio en la tienda (en USD) está al menos este % por debajo del de PriceCharting.
-# El top se ordena por descuento, así que si hay muchas ofertas grandes estas quedan arriba igual.
-umbral_descuento = 0.15
+# El top se ordena por relación precio de tienda / PriceCharting (los más baratos en proporción, arriba).
+# Sin umbral: en Argentina casi todo está por encima de PriceCharting (mediana ~2,3x, 16/12/2026), así que
+# exigir "X% por debajo" dejaba el top casi vacío. Si querés exigir un mínimo, descomentá (0.30 = 30% abajo).
+# umbral_descuento = 0.30
 # Ignorar juegos cuyo valor en PriceCharting sea menor a esto (USD), para no avisar de juegos de 3 dólares.
 min_valor_referencia_usd = 10
 # Qué tan parecido tiene que ser el nombre para aceptar el match con PriceCharting (0 a 1).

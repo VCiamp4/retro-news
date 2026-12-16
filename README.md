@@ -66,7 +66,7 @@ La primera corrida de cada tienda analiza todo el catálogo y manda un resumen i
 
 | Opción | Qué hace | Valor inicial |
 |---|---|---|
-| `ofertas.umbral_descuento` | Cuánto más barato que PriceCharting tiene que estar para entrar al top | `0.15` (15%) |
+| `ofertas.umbral_descuento` | Mínimo % por debajo de PriceCharting para entrar al top (opcional; sin él, el top ordena por mejor relación aunque esté por encima) | sin umbral |
 | `ofertas.min_valor_referencia_usd` | Ignora juegos que valen menos que esto | `10` |
 | `ofertas.max_por_resumen` | Tamaño del top (consolas y juegos mezclados, por mayor descuento) | `10` |
 | `ofertas.repetir_avisadas` | Si el top puede repetir ofertas ya avisadas (sin 🆕) | `true` |

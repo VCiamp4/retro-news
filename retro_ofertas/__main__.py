@@ -46,7 +46,8 @@ def evaluar(p: Producto, ref: Referencia | None, estado: str, dolar: float, cfg:
         return None
     precio_usd = p.precio_ars / dolar
     oferta = Oferta(p, ref, estado, precio_usd, ref_usd)
-    return oferta if oferta.descuento >= cfg["umbral_descuento"] else None
+    umbral = cfg.get("umbral_descuento")  # sin umbral: entra todo y el top se queda con los de mejor relación
+    return oferta if umbral is None or oferta.descuento >= umbral else None
 
 
 def num(x: float, dec: int = 0) -> str:
@@ -62,7 +63,9 @@ def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85, puesto
         + f"{icono} <b>{e(o.producto.nombre)}</b>" + (" 🆕" if o.nueva else "") + "\n"
         f"🏪 {e(o.producto.tienda)}: ${num(o.producto.precio_ars)} ARS ≈ US${num(o.precio_usd, 2)}\n"
         f"📈 PriceCharting ({ESTADO_TXT[o.estado]}): US${num(o.ref_usd, 2)} · {e(o.ref.nombre)} [{e(o.ref.consola)}]\n"
-        f"💸 {o.descuento:.0%} por debajo (dólar {tipo} ${num(dolar)})\n"
+        + (f"💸 {o.descuento:.0%} por debajo" if o.descuento >= 0.005 else
+           f"↗️ {-o.descuento:.0%} por encima" if o.descuento <= -0.005 else "⚖️ igual")
+        + f" de PriceCharting (dólar {tipo} ${num(dolar)})\n"
         + ("⚠️ Precio muy bajo: revisá que no sea repro, solo manual o un error\n"
            if o.descuento >= float(sospechoso) else "")
         + f'<a href="{e(o.producto.url)}">Ver en la tienda</a> · <a href="{e(o.ref.url)}">Ver en PriceCharting</a>'
@@ -93,7 +96,8 @@ def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int) -> l
     mejores = sorted(ofertas, key=lambda o: o.descuento, reverse=True)[:max_items]
     consolas = sum(o.es_consola for o in mejores)
     encabezado = (f"🏆 <b>Top {len(mejores)} mejores precios retro</b> "
-                  f"({len(mejores) - consolas} juego(s) y {consolas} consola(s), de {len(ofertas)} por debajo de PriceCharting)\n"
+                  f"({len(mejores) - consolas} juego(s) y {consolas} consola(s), los de mejor precio vs PriceCharting "
+                  f"entre {len(ofertas)} analizados)\n"
                   f"Dólar {tipo} ${num(dolar)} · 🆕 = no estaba en el resumen anterior")
     trozos, actual = [], encabezado
     for i, o in enumerate(mejores, 1):
