@@ -30,6 +30,8 @@ class Oferta:
     estado: str
     precio_usd: float
     ref_usd: float
+    es_consola: bool = False
+    nueva: bool = True   # False si ya salió en un resumen anterior al mismo precio
 
     @property
     def descuento(self) -> float:
@@ -44,7 +46,8 @@ def evaluar(p: Producto, ref: Referencia | None, estado: str, dolar: float, cfg:
         return None
     precio_usd = p.precio_ars / dolar
     oferta = Oferta(p, ref, estado, precio_usd, ref_usd)
-    return oferta if oferta.descuento >= cfg["umbral_descuento"] else None
+    umbral = cfg.get("umbral_descuento")  # sin umbral: entra todo y el top se queda con los de mejor relación
+    return oferta if umbral is None or oferta.descuento >= umbral else None
 
 
 def num(x: float, dec: int = 0) -> str:
@@ -52,13 +55,25 @@ def num(x: float, dec: int = 0) -> str:
     return f"{x:,.{dec}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85) -> str:
+def costo_importar_ars(ref_usd: float, dolar: float, importacion: dict) -> float:
+    """Traerlo de afuera: (precio PriceCharting + envío) × IVA, al dólar del config."""
+    return (ref_usd + float(importacion.get("envio_usd", 20))) * (1 + float(importacion.get("iva", 0.21))) * dolar
+
+
+def mensaje(o: Oferta, dolar: float, tipo: str, sospechoso: float = 0.85, puesto: int | None = None,
+            importacion: dict | None = None) -> str:
     e = html.escape
+    icono = "🕹️" if o.es_consola else "🎮"
     return (
-        f"🎮 <b>{e(o.producto.nombre)}</b>\n"
+        (f"<b>{puesto}.</b> " if puesto else "")
+        + f"{icono} <b>{e(o.producto.nombre)}</b>" + (" 🆕" if o.nueva else "") + "\n"
         f"🏪 {e(o.producto.tienda)}: ${num(o.producto.precio_ars)} ARS ≈ US${num(o.precio_usd, 2)}\n"
         f"📈 PriceCharting ({ESTADO_TXT[o.estado]}): US${num(o.ref_usd, 2)} · {e(o.ref.nombre)} [{e(o.ref.consola)}]\n"
-        f"💸 {o.descuento:.0%} por debajo (dólar {tipo} ${num(dolar)})\n"
+        + (f"💸 {o.descuento:.0%} por debajo" if o.descuento >= 0.005 else
+           f"↗️ {-o.descuento:.0%} por encima" if o.descuento <= -0.005 else "⚖️ igual")
+        + f" de PriceCharting (dólar {tipo} ${num(dolar)})\n"
+        + (f"✈️ Traerlo saldría ≈ ${num(costo_importar_ars(o.ref_usd, dolar, importacion))} (con envío e IVA)\n"
+           if importacion else "")
         + ("⚠️ Precio muy bajo: revisá que no sea repro, solo manual o un error\n"
            if o.descuento >= float(sospechoso) else "")
         + f'<a href="{e(o.producto.url)}">Ver en la tienda</a> · <a href="{e(o.ref.url)}">Ver en PriceCharting</a>'
@@ -82,16 +97,20 @@ def leer_ficha(db: BaseDatos, s, url: str, pausa: float) -> str:
     return texto
 
 
-def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int) -> list[str]:
+def resumen(ofertas: list[Oferta], dolar: float, tipo: str, max_items: int,
+            importacion: dict | None = None) -> list[str]:
     """Arma el mensaje diario (partido en trozos de menos de 4.000 caracteres, el límite de Telegram)."""
     if not ofertas:
         return []
     mejores = sorted(ofertas, key=lambda o: o.descuento, reverse=True)[:max_items]
-    encabezado = (f"🕘 <b>Novedades retro del día</b>: {len(ofertas)} oferta(s), "
-                  f"te muestro las {len(mejores)} mejores (dólar {tipo} ${num(dolar)})")
+    consolas = sum(o.es_consola for o in mejores)
+    encabezado = (f"🏆 <b>Top {len(mejores)} mejores precios retro</b> "
+                  f"({len(mejores) - consolas} juego(s) y {consolas} consola(s), los de mejor precio vs PriceCharting "
+                  f"entre {len(ofertas)} analizados)\n"
+                  f"Dólar {tipo} ${num(dolar)} · 🆕 = no estaba en el resumen anterior")
     trozos, actual = [], encabezado
-    for o in mejores:
-        bloque = mensaje(o, dolar, tipo)
+    for i, o in enumerate(mejores, 1):
+        bloque = mensaje(o, dolar, tipo, puesto=i, importacion=importacion)
         if len(actual) + len(bloque) + 2 > 4000:
             trozos.append(actual)
             actual = bloque
@@ -134,6 +153,7 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
         log.info("Analizando solo la lista: %d juegos y %d consolas", len(lista.juegos), len(lista.consolas))
 
     ofertas: list[Oferta] = []
+    pc_fallos_seguidos = 0  # si PriceCharting bloquea (403), dejar de insistir y usar solo la caché
     for tienda in cfg.get("tiendas", []):
         if solo_tienda and solo_tienda.lower() not in tienda["nombre"].lower():
             continue
@@ -193,31 +213,41 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
             clave = f"{n.titulo}|{n.consola}|{'exacto' if es_consola else ''}"
             hay, ref = db.cache_get(clave, float(pc_cfg.get("cache_dias", 3)))
             if not hay:
+                if pc_fallos_seguidos >= 5:
+                    continue
                 try:
                     ref = pc.referencia(n, float(ofer_cfg.get("min_similitud", 0.8)), exacto=es_consola)
                 except Exception as ex:  # noqa: BLE001
+                    pc_fallos_seguidos += 1
                     log.warning("PriceCharting falló para %r: %s", p.nombre, ex)
+                    if pc_fallos_seguidos == 5:
+                        log.error("PriceCharting falló 5 veces seguidas: el resto de la corrida usa solo la caché.")
                     continue
+                pc_fallos_seguidos = 0
                 db.cache_set(clave, ref)
             if ref is None:
                 log.debug("Sin match: %r -> %s", p.nombre, clave)
                 continue
             o = evaluar(p, ref, n.estado, dolar, ofer_cfg)
-            if o and not db.ya_avisado(p.url, p.precio_ars):
-                ofertas.append(o)
+            if o:
+                o.es_consola = es_consola or Lista.es_consola(p.nombre, p.pista_consola)
+                o.nueva = not db.ya_avisado(p.url, p.precio_ars)
+                # Modo top: las ofertas ya avisadas vuelven a competir por el top (marcadas sin 🆕).
+                if o.nueva or ofer_cfg.get("repetir_avisadas"):
+                    ofertas.append(o)
         log.info("%s: %d productos, %s", tienda["nombre"], len(productos),
                  "primera corrida (se analizó todo)" if primera_vez else f"{novedades} novedades")
 
     if not resumir:
         return []
     max_items = len(ofertas) if not enviar else int(ofer_cfg.get("max_por_resumen", 15))
-    trozos = resumen(ofertas, dolar, tipo, max_items)
+    trozos = resumen(ofertas, dolar, tipo, max_items, cfg.get("importacion"))
     if enviar:
         db.kv_set("ultimo_resumen", str(time.time()))
         for t in trozos:
             tg.enviar(t)
         if not trozos and gen.get("avisar_si_no_hay"):
-            tg.enviar("🕘 Hoy no aparecieron ofertas nuevas en las tiendas.")
+            tg.enviar("🕘 Esta vez no aparecieron buenos precios en las tiendas.")
         mostradas = sorted(ofertas, key=lambda o: o.descuento, reverse=True)[:int(ofer_cfg.get("max_por_resumen", 15))]
         for o in mostradas:
             db.marcar_avisado(o.producto.url, o.producto.tienda, o.producto.nombre, o.producto.precio_ars, o.precio_usd)

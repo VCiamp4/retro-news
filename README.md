@@ -75,12 +75,13 @@ La primera corrida de cada tienda analiza todo el catálogo y manda un resumen i
 
 | Opción | Qué hace | Valor inicial |
 |---|---|---|
-| `ofertas.umbral_descuento` | Cuánto más barato que PriceCharting tiene que estar | `0.30` (30%) |
+| `ofertas.umbral_descuento` | Mínimo % por debajo de PriceCharting para entrar al top (opcional; sin él, el top ordena por mejor relación aunque esté por encima) | sin umbral |
 | `ofertas.min_valor_referencia_usd` | Ignora juegos que valen menos que esto | `10` |
-| `ofertas.max_por_resumen` | Máximo de ofertas en el mensaje diario | `15` |
-| `general.cada_dias` | Cada cuántos días se manda el resumen | `4` |
+| `ofertas.max_por_resumen` | Tamaño del top (consolas y juegos mezclados, por mayor descuento) | `10` |
+| `ofertas.repetir_avisadas` | Si el top puede repetir ofertas ya avisadas (sin 🆕) | `true` |
+| `general.cada_dias` | Cada cuántos días se manda el top | `2` |
 | `general.actualizar_catalogo_diario` | Releer las tiendas todos los días (para las consultas) | `true` |
-| `general.solo_novedades` | Analizar solo lo nuevo o lo que bajó de precio | `true` |
+| `general.solo_novedades` | Analizar solo lo nuevo o lo que bajó de precio (con `false` el top mira todo el catálogo) | `false` |
 | `ofertas.min_similitud` | Qué tan parecido tiene que ser el nombre para aceptar el match | `0.80` |
 | `cambio.tipo` | `oficial`, `blue`, `tarjeta`, `mep` o `fijo` (de dolarapi.com, valor venta) | `oficial` |
 | `cambio.valor_fijo` | Se usa si `tipo = "fijo"` o si dolarapi no responde | `1450` |
