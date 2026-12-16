@@ -121,6 +121,8 @@ def parsear_listado_tiendanube(html: str, base: str, tienda: str) -> tuple[list[
         if variantes_raw:
             try:
                 variantes = json.loads(variantes_raw)
+                if not variantes:  # algunos temas mandan data-variants="[]": no dice nada del stock
+                    raise ValueError("sin variantes")
                 disponibles = [v for v in variantes if v.get("available", True)]
                 candidatas = disponibles or variantes
                 precios = [float(v["price_number"]) for v in candidatas if v.get("price_number") is not None]
@@ -255,11 +257,57 @@ def scrapear_videogamers(cfg: dict, s: requests.Session, pausa: float) -> Iterat
     yield from productos
 
 
+# --------------------------------------------------------------------------- Empretienda
+
+def parsear_listado_empretienda(html: str, tienda: str, pista: str | None = None) -> list[Producto]:
+    """Parsea una página de categoría de Empretienda (tarjetas .products-feed__product)."""
+    soup = BeautifulSoup(html, "html.parser")
+    productos = []
+    for item in soup.select(".products-feed__product"):
+        enlace = item.select_one(".products-feed__product-name a") or item.select_one("a.products-feed__product-link")
+        precio_el = item.select_one(".products-feed__product-price")
+        if not enlace or not precio_el:
+            continue
+        nombre = enlace.get_text(" ", strip=True)
+        for tachado in precio_el.select("del"):  # precio anterior a la oferta
+            tachado.decompose()
+        precio = parsear_precio_ars(precio_el.get_text(" ", strip=True))
+        if not nombre or not precio:
+            continue
+        disponible = item.select_one(".products-feed__product-out-stock") is None
+        productos.append(Producto(tienda, nombre, enlace.get("href", ""), precio, disponible, pista))
+    return productos
+
+
+def scrapear_empretienda(cfg: dict, s: requests.Session, pausa: float) -> Iterator[Producto]:
+    base = cfg["url"].rstrip("/") + "/"
+    vistos: set[str] = set()
+    for ruta in cfg.get("categorias", ["/"]):
+        # Pista de consola desde la ruta: "/nintendo/nintendo-64/juegos-fisicos" -> "nintendo 64 juegos fisicos".
+        partes = ruta.strip("/").split("/")
+        pista = " ".join(partes[1:] or partes).replace("-", " ")
+        for pagina in range(1, int(cfg.get("max_paginas", 30)) + 1):
+            r = s.get(urljoin(base, ruta.lstrip("/")), params={"page": pagina} if pagina > 1 else None, timeout=30)
+            if r.status_code == 404:
+                break
+            r.raise_for_status()
+            productos = parsear_listado_empretienda(r.text, cfg["nombre"], pista)
+            nuevos = [p for p in productos if p.url not in vistos]
+            log.info("%s %s pág %d: %d productos (%d nuevos)", cfg["nombre"], ruta, pagina, len(productos), len(nuevos))
+            if not nuevos:
+                break
+            for p in nuevos:
+                vistos.add(p.url)
+                yield p
+            time.sleep(pausa)
+
+
 SCRAPERS = {
     "tiendanube": scrapear_tiendanube,
     "shopify": scrapear_shopify,
     "woocommerce": scrapear_woocommerce,
     "videogamers": scrapear_videogamers,
+    "empretienda": scrapear_empretienda,
 }
 
 

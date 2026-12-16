@@ -63,7 +63,7 @@ excluir_siempre = [
 ]
 
 # Una sección [[tiendas]] por tienda.
-# plataforma: "tiendanube", "shopify" o "woocommerce".
+# plataforma: "tiendanube", "shopify", "woocommerce", "empretienda" o "videogamers".
 
 [[tiendas]]
 nombre = "Retro Family"
@@ -122,3 +122,69 @@ url = "https://vdgmrs.com.ar/web"
 # Su catálogo trae también electrónica e informática: solo videojuegos.
 solo_categorias = ["01 Videojuegos"]
 excluir = ["joystick", "control", "funda", "cable", "amiibo"]
+
+# Sumadas el 16/12/2026 (búsqueda de tiendas nuevas).
+[[tiendas]]
+nombre = "Coolgames"
+# Mendoza. Solo la sección de originales: la de "réplicas" son copias.
+plataforma = "tiendanube"
+url = "https://coolgames.com.ar"
+categorias = ["/videojuegos-originales/", "/consolas/"]
+max_paginas = 20
+excluir = ["joystick", "control", "gold hen"]
+
+[[tiendas]]
+nombre = "Game Center"
+# Morón (GBA). Juegos "seminuevos" de PS2 a PS5 y consolas reacondicionadas.
+plataforma = "tiendanube"
+url = "https://gamecenterok.com"
+categorias = [
+  "/juegos-fisicos7/juegos-semi-nuevos/", "/retro/consolas-retro/",
+  "/todas-las-consolas/playstation-3-reacondicionadas/", "/todas-las-consolas/playstation-4-reacondiconadas/",
+]
+max_paginas = 40
+excluir = ["joystick", "control", "digital", "chipeo"]
+
+[[tiendas]]
+nombre = "Game City"
+# San Nicolás de los Arroyos. Pocos productos pero originales (Wii, PS3, GBC, DS).
+plataforma = "tiendanube"
+url = "https://www.gamecitycomics.com.ar"
+categorias = [
+  "/productos1/videojuegos-informatica-y-electronica/consolas-y-accesorios/videojuegos/",
+  "/productos1/videojuegos-informatica-y-electronica/retro1/",
+  "/productos1/videojuegos-informatica-y-electronica/consolas-y-accesorios/consolas/",
+]
+max_paginas = 10
+excluir = ["joystick", "control", "flasheada", "figura", "funko"]
+
+[[tiendas]]
+nombre = "Soy Gamer"
+# Belgrano / Caballito / Berazategui. Sección de usados (chica, PS3 a PS5).
+plataforma = "tiendanube"
+url = "https://soygamerargentina.com"
+categorias = ["/usados/juegos4/", "/usados/consolas5/", "/consolas/retro/"]
+max_paginas = 10
+excluir = ["joystick", "control"]
+
+[[tiendas]]
+nombre = "Evergames"
+plataforma = "empretienda"
+url = "https://www.evergames.com.ar"
+categorias = [
+  "/sony-playstation/playstation/juegos-fisico-original", "/sony-playstation/playstation/consolas-ps1",
+  "/sony-playstation/playstation-2/juegos-fisico-original-ps2", "/sony-playstation/playstation-2/consolas-ps2",
+  "/sony-playstation/playstation-3/juegos-ps3-usados", "/sony-playstation/playstation-3/consolas-ps3",
+  "/sony-playstation/playstation-4/juegos-fisicos-usados", "/sony-playstation/playstation-5/juegos-fisicos-usados",
+  "/sony-playstation/psp/juegos", "/sony-playstation/psp/consolas",
+  "/nintendo/nintendo-64/juegos-fisicos", "/nintendo/nintendo-64/consolas",
+  "/nintendo/gamecube/juegos-fisicos", "/nintendo/wii/juegos-fisicos", "/nintendo/wii/consolas",
+  "/nintendo/wii-u/juegos-fisicos", "/nintendo/wii-u/consolas",
+  "/nintendo/nintendo-ds/juegos-fisicos", "/nintendo/nintendo-ds/consolas",
+  "/nintendo/nintendo-3ds/juegos-fisicos-usado", "/nintendo/nintendo-3ds/consolas",
+  "/nintendo/nintendo-switch/juegos-fisicos-usados",
+]
+# Empretienda carga el resto de cada categoría con un botón "ver más" (JS): leemos solo la primera
+# página, que con el orden por defecto son los 12 ingresos más nuevos de cada categoría.
+max_paginas = 1
+excluir = ["joystick", "control", "chipeada", "chipeo", "digital"]

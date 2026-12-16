@@ -5,7 +5,7 @@ responde en qué tiendas está y a cuánto, más el precio de referencia de Pric
 (ver [`cloudflare/README.md`](cloudflare/README.md)). `python -m retro_ofertas --consultas` queda como alternativa sin Cloudflare.
 Las consultas usan el catálogo que se lee todos los días a las 21 hs.
 
-Recorre tiendas argentinas de juegos retro (Retro Family, Game On Retro, Goraku, Akiba, Museum Games, Videogamers_), busca cada juego en
+Recorre tiendas argentinas de juegos retro (Retro Family, Game On Retro, Goraku, Akiba, Museum Games, Videogamers_, Evergames, Coolgames, Game Center, Game City, Soy Gamer), busca cada juego en
 PriceCharting, pasa el precio de ARS a USD con el dólar oficial y avisa por Telegram los que estén bastante
 por debajo del valor de referencia. No repite avisos: un mismo producto solo vuelve a avisar si baja de precio.
 
