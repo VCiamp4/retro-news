@@ -14,7 +14,8 @@ const CATALOGO_URL_DEFAULT =
   "https://raw.githubusercontent.com/VCiamp4/retro-news/datos/catalogo.json";
 const CATALOGO_API_URL_DEFAULT =
   "https://api.github.com/repos/VCiamp4/retro-news/contents/catalogo.json?ref=datos";
-const MAX_RESULTADOS = 10;
+const MAX_RESULTADOS = 5;
+const MAX_POR_TIENDA = 2; // para que entren varias tiendas en los 5
 
 const AYUDA =
   "🎮 <b>Retro news</b>: buscá en Goraku, Game On, Retro Family, Akiba, Museum Games y Videogamers_.\n\n" +
@@ -26,7 +27,7 @@ const AYUDA =
   "/consola y el nombre:\n" +
   "• <code>/consola ps2</code>\n" +
   "• <code>/consola game boy color</code>\n\n" +
-  "Te muestro el precio en cada tienda (del más barato al más caro, agrupado por consola), " +
+  "Te muestro las 5 mejores publicaciones (las más baratas, de varias tiendas, agrupadas por consola), " +
   "si está más barato o más caro que afuera (PriceCharting) y botones para buscarlo en Mercado Libre.\n\n" +
   "/id te dice tu número de chat.";
 
@@ -192,8 +193,18 @@ function coincide(palabras, nombre) {
 // tipo: "juego" (solo juegos), "consola" (solo consolas) o "todo".
 // Si la búsqueda nombra una consola ("zelda n64"), también entran los productos de esa consola
 // aunque su nombre no la diga (algunas tiendas la ponen solo en la categoría).
+// Palabras de relleno que la gente escribe ("star wars racer de n64") y no están en los nombres.
+const RELLENO = new Set(["de", "del", "el", "la", "los", "las", "para", "en", "juego", "videojuego"]);
+
+// Título comparable: palabras del nombre sin sufijos de tienda ni relleno, ordenadas.
+// "Star Wars Racer: Episode 1 - Videojuego N64" y "Star Wars Episode 1 Racer" dan lo mismo.
+const titulo = (n) =>
+  [...new Set(simplificar(nombreCorto(n).replace(/\([^)]*\)/g, " ")).split(" ").filter((w) => w && !["the", "of", "i", "1"].includes(w)))]
+    .sort()
+    .join(" ");
+
 function buscar(consulta, productos, tipo = "todo") {
-  const q = simplificar(consulta);
+  const q = simplificar(consulta).split(" ").filter((w) => w && !RELLENO.has(w)).join(" ");
   const palabras = q.split(" ").filter(Boolean);
   if (!palabras.length) return [];
   const [consola, resto] = detectarConsola(q);
@@ -205,6 +216,17 @@ function buscar(consulta, productos, tipo = "todo") {
     if (coincide(palabras, nombre)) return true;
     return !!consola && consolaDe(p) === consola && coincide(sinConsola, nombre);
   });
+  // Si nombra una consola, también entran los que la tienda no dice de qué consola son (Goraku a veces no
+  // la pone), pero solo si son el mismo título que uno de esa consola: "Star Wars Episode 1 Racer".
+  if (consola && sinConsola.length) {
+    const titulos = new Set(res.map((p) => titulo(p.n)));
+    for (const p of productos) {
+      if (consolaDe(p) || res.includes(p)) continue;
+      const hw = esHardware(p);
+      if ((tipo === "juego" && hw) || (tipo === "consola" && !hw)) continue;
+      if (titulos.has(titulo(p.n)) && coincide(sinConsola, simplificar(p.n).split(" "))) res.push(p);
+    }
+  }
   // El mismo producto puede aparecer en dos categorías de la tienda (con distinto link): va una sola vez.
   const vistos = new Set();
   return res
@@ -347,6 +369,7 @@ for (const [alias, c] of Object.entries(CONSOLAS)) {
   if (!ALIAS_CORTO[c] || alias.length < ALIAS_CORTO[c].length) ALIAS_CORTO[c] = alias;
 }
 
+const SIN_CONSOLA = "Consola sin aclarar (fijate en la tienda)";
 const LIMITE_TELEGRAM = 4000; // Telegram corta en 4096 caracteres (dejamos margen).
 
 function armarRespuesta(consulta, resultados, cat, tipo = "todo") {
@@ -370,17 +393,37 @@ function armarRespuesta(consulta, resultados, cat, tipo = "todo") {
   return respuestaCon(consulta, resultados, 1, cat, tipo).slice(0, LIMITE_TELEGRAM);
 }
 
+// Las mejores publicaciones: las más baratas, pero con a lo sumo MAX_POR_TIENDA por tienda mientras haya
+// otras tiendas con el mismo juego (si no, una sola tienda con muchas copias tapa a las demás).
+function elegirMostrados(resultados, cuantos) {
+  const elegidos = [];
+  const porTienda = new Map();
+  for (const r of resultados) {
+    if (elegidos.length >= cuantos) break;
+    if ((porTienda.get(r.t) || 0) >= MAX_POR_TIENDA) continue;
+    elegidos.push(r);
+    porTienda.set(r.t, (porTienda.get(r.t) || 0) + 1);
+  }
+  for (const r of resultados) {
+    if (elegidos.length >= cuantos) break;
+    if (!elegidos.includes(r)) elegidos.push(r);
+  }
+  return elegidos.sort((a, b) => a.p - b.p);
+}
+
 function respuestaCon(consulta, resultados, cuantos, cat, tipo) {
   const que = { juego: "🎮", consola: "🕹", todo: "🔍" }[tipo];
   const comando = { juego: "/juego", consola: "/consola", todo: "/buscar" }[tipo];
-  const mostrados = resultados.slice(0, cuantos);
+  const mostrados = elegirMostrados(resultados, cuantos);
   const dolar = cat.dolar;
 
   const tiendas = new Set(resultados.map((r) => r.t)).size;
   const cabecera = [
     `${que} <b>${esc(consulta)}</b>`,
     `${resultados.length} resultado${resultados.length === 1 ? "" : "s"} en ${tiendas} tienda${tiendas === 1 ? "" : "s"}` +
-      (resultados.length > 1 ? ", del más barato al más caro" : ""),
+      (resultados.length > mostrados.length
+        ? `. Los ${mostrados.length} más baratos, de varias tiendas:`
+        : resultados.length > 1 ? ", del más barato al más caro" : ""),
   ];
 
   // Mejor compra: la que más abajo está del internacional, solo si de verdad está abajo.
@@ -405,15 +448,15 @@ function respuestaCon(consulta, resultados, cuantos, cat, tipo) {
   // si todos sus resultados se comparan contra la misma ficha de PriceCharting.
   const grupos = new Map();
   for (const r of mostrados) {
-    const c = consolaDe(r) || "Otros";
+    const c = consolaDe(r) || SIN_CONSOLA;
     if (!grupos.has(c)) grupos.set(c, []);
     grupos.get(c).push(r);
   }
   // Los que no sabemos de qué consola son, al final.
-  if (grupos.has("Otros") && grupos.size > 1) {
-    const otros = grupos.get("Otros");
-    grupos.delete("Otros");
-    grupos.set("Otros", otros);
+  if (grupos.has(SIN_CONSOLA) && grupos.size > 1) {
+    const otros = grupos.get(SIN_CONSOLA);
+    grupos.delete(SIN_CONSOLA);
+    grupos.set(SIN_CONSOLA, otros);
   }
   const vivo = mostrados.some((r) => r.pcEnVivo) ? " (PriceCharting, consultado recién)" : "";
   const bloques = [];
@@ -549,7 +592,7 @@ function consolaPrincipal(resultados) {
 
 async function completarConPriceCharting(consulta, resultados, tipo) {
   if (tipo === "consola" || !resultados.length) return;
-  const mostrados = resultados.slice(0, MAX_RESULTADOS);
+  const mostrados = elegirMostrados(resultados, MAX_RESULTADOS);
   if (mostrados.some((r) => r.pc || r.pcInferido)) return;
   const consola = consolaPrincipal(mostrados) || detectarConsola(simplificar(consulta))[0];
   let ref = null;
