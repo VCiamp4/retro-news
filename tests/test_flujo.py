@@ -241,3 +241,22 @@ def test_chat_id_automatico(tmp_path, monkeypatch):
     tg.resolver_chat_id(db)
     assert tg.chat_id == "777" and db.kv_get("telegram_chat_id", 1) == "777"
 
+
+
+def test_listado_empretienda():
+    from retro_ofertas.tiendas import parsear_listado_empretienda
+    html = (Path(__file__).parent / "fixtures" / "empretienda_listado.html").read_text()
+    ps = parsear_listado_empretienda(html, "Evergames", "wii juegos fisicos")
+    assert [(p.nombre, p.precio_ars, p.disponible) for p in ps] == [
+        ("Trackmania Build To Race Juego Usado Original Nintendo Wii", 53300.0, True),
+        ("Rampage World Tour Juego Usado Nintendo 64 USA", 45000.0, False),
+    ]
+    assert ps[0].url.endswith("/trackmania") and ps[0].pista_consola == "wii juegos fisicos"
+
+
+def test_listado_tiendanube_variantes_vacias():
+    html = """<div class="js-item-product" data-variants="[]">
+      <a class="item-link" href="/productos/god-of-war/"></a><div class="js-item-name">God of War PS3 --- USADO</div>
+      <span class="js-price-display">$22.000,00</span></div>"""
+    ps, _ = parsear_listado_tiendanube(html, "https://coolgames.com.ar/", "Coolgames")
+    assert len(ps) == 1 and ps[0].disponible and ps[0].precio_ars == 22000.0
