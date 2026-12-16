@@ -3,22 +3,15 @@
 # Agregá o sacá títulos libremente. El nombre se compara "parecido", no tiene que ser exacto.
 
 # Solo se analizan productos de estas plataformas (nombres de consola de PriceCharting, sin región).
-# Alcance pedido: Nintendo y Sony desde SNES hasta hoy, más Game Boy original.
+# Alcance pedido (16/12/2026): Nintendo y PlayStation desde N64 y PS1 en adelante
+# (sin SNES, Game Boy / Game Boy Color ni Virtual Boy). GBA, DS y 3DS quedan porque son posteriores.
 plataformas = [
-  "Super Nintendo", "Super Famicom", "Nintendo 64", "Gamecube", "Wii", "Wii U", "Nintendo Switch",
-  "GameBoy", "GameBoy Color", "GameBoy Advance", "Nintendo DS", "Nintendo 3DS", "Virtual Boy",
+  "Nintendo 64", "Gamecube", "Wii", "Wii U", "Nintendo Switch",
+  "GameBoy Advance", "Nintendo DS", "Nintendo 3DS",
   "Playstation", "Playstation 2", "Playstation 3", "Playstation 4", "Playstation 5", "PSP", "Playstation Vita",
 ]
 
 juegos = [
-  # SNES / Super Famicom
-  "Chrono Trigger", "EarthBound", "Super Metroid", "The Legend of Zelda A Link to the Past",
-  "Super Mario World", "Super Mario Kart", "Super Mario RPG", "Donkey Kong Country", "Donkey Kong Country 2",
-  "Donkey Kong Country 3", "Final Fantasy III", "Final Fantasy VI", "Secret of Mana", "Mega Man X", "Mega Man X2",
-  "Mega Man X3", "Demon's Crest", "Street Fighter II Turbo", "Super Street Fighter II", "Super Castlevania IV",
-  "Contra III The Alien Wars", "Yoshi's Island", "Star Fox", "F-Zero", "Kirby Super Star", "Illusion of Gaia",
-  "Terranigma", "Breath of Fire", "Breath of Fire II", "Harvest Moon", "Killer Instinct", "Mortal Kombat II",
-  "Seiken Densetsu 3", "Rockman X",
   # N64
   "Super Mario 64", "The Legend of Zelda Ocarina of Time", "The Legend of Zelda Majora's Mask", "Mario Kart 64",
   "Super Smash Bros", "GoldenEye 007", "Banjo-Kazooie", "Banjo-Tooie", "Paper Mario", "Conker's Bad Fur Day",
@@ -40,14 +33,7 @@ juegos = [
   "Mario Kart 8 Deluxe", "Super Smash Bros Ultimate", "Animal Crossing New Horizons", "Metroid Dread",
   "Xenoblade Chronicles 2", "Xenoblade Chronicles 3", "Fire Emblem Three Houses", "Pokemon Legends Arceus",
   "Bayonetta 3", "Astral Chain", "Metroid Prime Remastered",
-  # Game Boy
-  "Pokemon Red", "Pokemon Blue", "Pokemon Yellow", "Pokemon Pinball", "The Legend of Zelda Link's Awakening",
-  "Super Mario Land", "Super Mario Land 2 6 Golden Coins", "Wario Land", "Kirby's Dream Land",
-  "Kirby's Dream Land 2", "Metroid II Return of Samus", "Donkey Kong", "Tetris", "Mega Man V",
-  "Castlevania II Belmont's Revenge", "Final Fantasy Adventure", "Final Fantasy Legend",
-  # Game Boy Color / Advance
-  "Pokemon Gold", "Pokemon Silver", "Pokemon Crystal", "The Legend of Zelda Oracle of Ages",
-  "The Legend of Zelda Oracle of Seasons", "The Legend of Zelda Link's Awakening DX", "Shantae",
+  # Game Boy Advance
   "Pokemon Ruby", "Pokemon Sapphire", "Pokemon Emerald", "Pokemon FireRed", "Pokemon LeafGreen",
   "The Legend of Zelda Minish Cap", "Metroid Fusion", "Metroid Zero Mission", "Golden Sun",
   "Golden Sun The Lost Age", "Castlevania Aria of Sorrow", "Fire Emblem", "Mother 3", "Advance Wars",
@@ -83,12 +69,6 @@ juegos = [
 # Suposición: los nombres de PriceCharting ("... System" / "... Console") no los pude verificar en vivo;
 # si alguna no encuentra precio, corré con -v para ver qué devolvió y ajustá "buscar".
 [[consolas]]
-consola = "Super Nintendo"
-buscar = "Super Nintendo System"
-[[consolas]]
-consola = "Super Famicom"
-buscar = "Super Famicom System"
-[[consolas]]
 consola = "Nintendo 64"
 buscar = "Nintendo 64 System"
 [[consolas]]
@@ -103,12 +83,6 @@ buscar = "Wii U Console"
 [[consolas]]
 consola = "Nintendo Switch"
 buscar = "Nintendo Switch Console"
-[[consolas]]
-consola = "GameBoy"
-buscar = "Original Gameboy System"
-[[consolas]]
-consola = "GameBoy Color"
-buscar = "Gameboy Color System"
 [[consolas]]
 consola = "GameBoy Advance"
 buscar = "Gameboy Advance System"
