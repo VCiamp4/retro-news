@@ -26,7 +26,8 @@ valor_fijo = 1450
 # Segundos de espera entre consultas a PriceCharting (sé amable con el sitio).
 pausa_segundos = 2.0
 # Cuántos días guardar en caché el precio de un juego antes de volver a consultarlo.
-cache_dias = 3
+# 7 días: el top analiza todo el catálogo cada 2 días y así se consulta mucho menos a PriceCharting.
+cache_dias = 7
 
 [general]
 pausa_entre_paginas = 1.0

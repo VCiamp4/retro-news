@@ -144,6 +144,7 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
         log.info("Analizando solo la lista: %d juegos y %d consolas", len(lista.juegos), len(lista.consolas))
 
     ofertas: list[Oferta] = []
+    pc_fallos_seguidos = 0  # si PriceCharting bloquea (403), dejar de insistir y usar solo la caché
     for tienda in cfg.get("tiendas", []):
         if solo_tienda and solo_tienda.lower() not in tienda["nombre"].lower():
             continue
@@ -200,11 +201,17 @@ def correr(cfg: dict, enviar: bool, solo_tienda: str | None = None, forzar: bool
             clave = f"{n.titulo}|{n.consola}|{'exacto' if es_consola else ''}"
             hay, ref = db.cache_get(clave, float(pc_cfg.get("cache_dias", 3)))
             if not hay:
+                if pc_fallos_seguidos >= 5:
+                    continue
                 try:
                     ref = pc.referencia(n, float(ofer_cfg.get("min_similitud", 0.8)), exacto=es_consola)
                 except Exception as ex:  # noqa: BLE001
+                    pc_fallos_seguidos += 1
                     log.warning("PriceCharting falló para %r: %s", p.nombre, ex)
+                    if pc_fallos_seguidos == 5:
+                        log.error("PriceCharting falló 5 veces seguidas: el resto de la corrida usa solo la caché.")
                     continue
+                pc_fallos_seguidos = 0
                 db.cache_set(clave, ref)
             if ref is None:
                 log.debug("Sin match: %r -> %s", p.nombre, clave)
