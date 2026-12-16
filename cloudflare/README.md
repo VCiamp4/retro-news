@@ -33,10 +33,18 @@ Después seguí desde el paso 4 de abajo (secretos y `/setup`). Cada cambio en e
 - `/consola <nombre>`: solo consolas (`/consola ps2`, `/consola game boy color`).
 - Texto sin comando: el bot explica cómo buscar.
 
-Cada resultado muestra tienda, consola, estado y región (si la tienda los aclara), precio en pesos y dólares,
-y la diferencia con el precio internacional de PriceCharting (🔥 30% o más abajo, 🟢 abajo, ⚪ igual,
-🟠/🔴 arriba). Se marcan la mejor y la peor compra. El menú de comandos de Telegram se carga solo
-(también al abrir `/setup`).
+Formato de la respuesta (pensado para leer en el celular):
+- Resultados agrupados por consola, del más barato al más caro (hasta 10). Si todos los de una consola
+  se comparan con la misma ficha de PriceCharting, su precio internacional va una vez arriba del grupo.
+- Dos líneas por resultado: arriba el precio en pesos y dólares con un semáforo contra el precio de afuera
+  (🔥 30% o más barato, 🟢 más barato, ⚪ igual, 🟠/🔴 más caro, ▫️ sin dato); abajo el nombre (con link,
+  sin el "- Videojuego GB" que repiten las tiendas), tienda, estado y región.
+- ⭐ Mejor compra (resumida arriba de todo) solo si de verdad está más barata que afuera; 👎 peor compra
+  solo si está más cara.
+- Botones de Mercado Libre y PriceCharting debajo del mensaje.
+- Si hay muchos resultados sugiere cómo achicar (`/juego zelda n64`), y nunca pasa del largo de Telegram.
+
+El menú de comandos de Telegram se carga solo (también al abrir `/setup`).
 
 Pruebas: `node --test cloudflare/worker.test.mjs`.
 
