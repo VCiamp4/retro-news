@@ -121,6 +121,8 @@ def parsear_listado_tiendanube(html: str, base: str, tienda: str) -> tuple[list[
         if variantes_raw:
             try:
                 variantes = json.loads(variantes_raw)
+                if not variantes:  # algunos temas mandan data-variants="[]": no dice nada del stock
+                    raise ValueError("sin variantes")
                 disponibles = [v for v in variantes if v.get("available", True)]
                 candidatas = disponibles or variantes
                 precios = [float(v["price_number"]) for v in candidatas if v.get("price_number") is not None]
